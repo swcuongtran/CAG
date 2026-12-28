@@ -1,0 +1,56 @@
+# CAG-DBN Default Configuration
+
+ollama:
+  base_url: "http://localhost:11434"
+  # Change this once you pull/select your preferred Ollama model (e.g. "llama3.1:8b", "qwen2.5:7b")
+  model: "llama3.1:8b"
+  temperature: 0.0
+  top_p: 1.0
+  seed: 42
+  num_predict: 420
+  timeout_seconds: 120
+  # Set to true to run deterministic template verbalization without calling Ollama server
+  offline_fallback: true
+
+dbn:
+  # Maximum likelihood tempering exponent in (0, 1]
+  gamma_max: 0.85
+  # KL-divergence trust-region bound per time step: D_KL(P_t || P_pred) <= kl_max
+  kl_max: 1.5
+  # Dirichlet smoothing pseudo-count alpha for MAP CPT estimation
+  dirichlet_alpha: 1.0
+  # Numerical floor for log probabilities
+  eps: 1.0e-6
+  # Number of Top-K causal paths to extract
+  top_k: 3
+  # Threshold for flagging Explaining Away events
+  explaining_away_threshold: 0.05
+
+disagreement:
+  # Jensen-Shannon divergence threshold (natural log, max ln(2) ~= 0.693)
+  js_threshold: 0.15
+
+rag:
+  top_k_docs: 3
+  # Hybrid graph-bonus weight for Path-Guided Retrieval
+  tag_boost: 2.0
+
+neo4j:
+  # Set enabled: true (or env CADBN_USE_NEO4J=1) to query Neo4j Graph + Vector Store live
+  enabled: false
+  uri: "bolt://localhost:7687"
+  user: "neo4j"
+  # Set password via NEO4J_PASSWORD environment variable or CLI --neo4j-password (do not commit secrets)
+  password: ""
+  database: "neo4j"
+  # Ollama neural dense embedding model ("bge-m3" 1024d cross-lingual SOTA; falls back to SVD offline)
+  embed_model: "bge-m3"
+  # PDF-to-KG automatic extraction mode: "auto" (Ollama LLM if online + semantic fallback), "llm", or "semantic"
+  extractor_mode: "auto"
+  vector_dim: 1024
+
+evaluation:
+  ece_bins: 10
+  bootstrap_samples: 1000
+  significance_alpha: 0.05
+  random_seed: 42

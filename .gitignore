@@ -1,0 +1,104 @@
+# ============================================================================
+# 1. Paper Folder & Manuscript / Slide Drafts (Kept off GitHub)
+# ============================================================================
+paper/
+*.docx
+*.pptx
+~$*
+
+# LaTeX build artifacts (active if paper/ is ever un-ignored later)
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.idx
+*.ilg
+*.ind
+*.lof
+*.log
+*.lot
+*.nav
+*.out
+*.run.xml
+*.snm
+*.synctex.gz
+*.toc
+
+# ============================================================================
+# 2. Private Hospital Patient Data vs. Public MOH Guideline PDF
+#    - Blocks ALL private patient .xls/.xlsx/.docx/thesis files in MEDdataset/
+#    - Keeps ONLY the public Vietnam MOH Decision 3848/QD-BYT PDF so cloners
+#      can run `scripts/ingest_pdf_to_neo4j.py` & `run_med_dengue.py` out-of-the-box
+# ============================================================================
+MEDdataset/*
+!MEDdataset/3848-qd-byt-110158.pdf
+ClinHGAT-RAG/
+*.xls
+*.xlsx
+
+# ============================================================================
+# 3. Experiment Outputs vs. Public Pre-Extracted Guideline KG/Neo4j Artifacts
+#    - Blocks patient benchmark JSONs and stale intermediate caches
+#    - Keeps active public 3848/QD-BYT Auto-KG caches ( zero PII ) & .cypher exports
+# ============================================================================
+outputs/*
+!outputs/kg_cache/
+outputs/kg_cache/*
+!outputs/kg_cache/med_dengue_autokg_6db6be9553ec.jsonl
+!outputs/kg_cache/med_dengue_autokg_2563860c951d.jsonl
+!outputs/neo4j/
+outputs/neo4j/*
+!outputs/neo4j/*.cypher
+
+data/raw/
+data/processed/
+*.h5
+*.parquet
+*.csv
+!tests/fixtures/*.csv
+
+# ============================================================================
+# 4. Secrets, Credentials & Environment Variables
+# ============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.secret
+
+# ============================================================================
+# 5. Python, Virtual Environments, Testing & Packaging
+# ============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.installed.cfg
+*.egg
+build/
+dist/
+wheels/
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ============================================================================
+# 6. IDE & OS Metadata
+# ============================================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
