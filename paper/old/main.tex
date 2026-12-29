@@ -1,0 +1,1136 @@
+% ============================================================================
+% Full-Length Archival / Extended Manuscript (Springer SVMult V5.5 Format)
+% Unconstrained Page Budget: Complete Mathematical Derivations, Full 15-Node
+% Causal DAG & 3-Tier Neo4j Diagrams, All 13 Empirical Tables, & Case Study
+% ============================================================================
+\RequirePackage{amsmath}
+\PassOptionsToPackage{amsmath}{ntheorem}
+\documentclass[graybox]{svmult}
+
+% ---- Official SVMult Packages (compatible with newtxmath; no amssymb conflict) ----
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{type1cm}
+\usepackage{makeidx}
+\usepackage{graphicx}
+\usepackage{multicol}
+\usepackage[bottom]{footmisc}
+\usepackage{pifont}
+\newcommand{\cmark}{\ding{51}}
+\usepackage{newtxtext}
+\usepackage{newtxmath}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[colorlinks=true,linkcolor=blue!65!black,citecolor=blue!65!black,urlcolor=blue!65!black]{hyperref}
+\emergencystretch=1.5em
+
+\makeindex
+
+\begin{document}
+
+% ---- Title & Running Head ----
+\title*{Context-Adaptive Generation via Dynamic Bayesian Graph Reasoning for Calibrated and Faithful Longitudinal Explanations}
+\titlerunning{CAG-DBN: Context-Adaptive Dynamic Bayesian Graph Reasoning}
+
+% ---- Author Block (Camera-Ready / Single-Blind; toggle below for Double-Blind) ----
+\author{First Author and Second Author}
+\authorrunning{F. Author and S. Author}
+\institute{First Author \at Department of Computer Science and Artificial Intelligence, Your University, City, Vietnam, \email{author1@university.edu.vn}
+\and Second Author \at Department of Computer Science and Artificial Intelligence, Your University, City, Vietnam, \email{author2@university.edu.vn}}
+
+% ---- Double-Blind Option ----
+% \author{Anonymous Submission}
+% \authorrunning{Anonymous Author(s)}
+% \institute{Anonymous Author(s) \at Manuscript under Double-Blind Review}
+
+\maketitle
+
+% ============================================================================
+% ONLINE (\abstract*) & PRINTED (\abstract) ABSTRACTS (<= 200 words per SVMult rule)
+% ============================================================================
+\abstract*{Prompt-level Retrieval-Augmented Generation (RAG) and static GraphRAG lack explicit temporal belief updating, yielding miscalibrated confidence and hallucinated rationales when identical symptoms carry opposite diagnostic meanings across evolving states. We introduce CAG-DBN, a decoupled neuro-probabilistic framework updating external causal belief before retrieval and verbalization. CAG-DBN combines an exact Two-Time-Slice Dynamic Bayesian Network ($3.72\,\text{ms/step}$) across three orthogonal mechanisms---Markov transitions for temporal tracking, power-likelihood tempering ($\gamma_{\max}$) for calibration, and a monotonic KL cap ($\varepsilon_{\max}$) for tail-spike protection---incorporating exact marginalization under MAR and optional $R_{k,t}$ selection factors. From temporary view $G_t$, outcome-coupled Top-$K$ causal paths, leave-one-out log-odds attributions, V-collider explaining-away events, and Jensen-Shannon ML audits guide Neo4j Graph+Vector verification (\texttt{Support}/\allowbreak\texttt{Contradict}/\allowbreak\texttt{Unknown}) for frozen \texttt{Llama-3.1-8B}. Across a 3-year hospital cohort (June 2022--June 2025) of 1,767 patients with severe dengue (7,674 patient-days) retrospectively paired with 103 guideline units from Vietnam MOH Decision 3848/QD-BYT, plus two synthetic portability testbeds, CAG-DBN outperforms Static Bayesian GraphRAG (Brier $0.377$ vs.\ $0.445$, $p<0.0001$; ECE $0.046$ [Val-opt $0.025$] vs.\ $0.105$; organ/hemorrhage F1 $+29.5\,\text{pp}$; non-circular \texttt{Gold-Ev@1} $0.738$ vs.\ $0.694$, $p=0.003$), complements GBDT triage, and achieves $99.9\%$ trace fidelity with the highest observed automated grounded-validity proxy ($73.3\%$ vs.\ $65.0\%$ GBDT-RAG, $61.7\%$ Static BN, $23.3\%$ Standard RAG).}
+
+\abstract{Prompt-level Retrieval-Augmented Generation (RAG) and static GraphRAG lack explicit temporal belief updating, yielding miscalibrated confidence and hallucinated rationales when identical symptoms carry opposite diagnostic meanings across evolving states. We introduce CAG-DBN, a decoupled neuro-probabilistic framework updating external causal belief before retrieval and verbalization. CAG-DBN combines an exact Two-Time-Slice Dynamic Bayesian Network ($3.72\,\text{ms/step}$) across three orthogonal mechanisms---Markov transitions for temporal tracking, power-likelihood tempering ($\gamma_{\max}$) for calibration, and a monotonic KL cap ($\varepsilon_{\max}$) for tail-spike protection---incorporating exact marginalization under MAR and optional $R_{k,t}$ selection factors. From temporary view $G_t$, outcome-coupled Top-$K$ causal paths, leave-one-out log-odds attributions, V-collider explaining-away events, and Jensen-Shannon ML audits guide Neo4j Graph+Vector verification (\texttt{Support}/\allowbreak\texttt{Contradict}/\allowbreak\texttt{Unknown}) for frozen \texttt{Llama-3.1-8B}. Across a 3-year hospital cohort (June 2022--June 2025) of 1,767 patients with severe dengue (7,674 patient-days) retrospectively paired with 103 guideline units from Vietnam MOH Decision 3848/QD-BYT, plus two synthetic portability testbeds, CAG-DBN outperforms Static Bayesian GraphRAG (Brier $0.377$ vs.\ $0.445$, $p<0.0001$; ECE $0.046$ [Val-opt $0.025$] vs.\ $0.105$; organ/hemorrhage F1 $+29.5\,\text{pp}$; non-circular \texttt{Gold-Ev@1} $0.738$ vs.\ $0.694$, $p=0.003$), complements GBDT triage, and achieves $99.9\%$ trace fidelity with the highest observed automated grounded-validity proxy ($73.3\%$ vs.\ $65.0\%$ GBDT-RAG, $61.7\%$ Static BN, $23.3\%$ Standard RAG).}
+
+\keywords{Dynamic Bayesian Networks, Context-Adaptive GraphRAG, Probabilistic Calibration, KL-Bounded Filtering, Explaining Away, Clinical Decision Support}
+
+% ============================================================================
+% 1. INTRODUCTION
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+High-stakes longitudinal decision-making domains---such as critical-care medicine, industrial prognostics, and Security Operations Centers (SOCs)---are governed by evolving latent processes that manifest through ambiguous, partially observed signals. A defining challenge in these settings is \emph{contextual and temporal ambiguity}: the exact same observable sign can signify opposite underlying causal mechanisms, and demand diametrically opposite interventions, depending on the temporal phase of progression, prior interventions, and concurrent confounding conditions.
+
+Hospitalized Severe Dengue illustrates this hazard acutely~\cite{who2009dengue,byt2023dengue,byt2026dengue}. During the critical plasma-leakage phase (illness days 3--6), pleural effusion and respiratory distress accompanied by hemoconcentration (rising hematocrit) signify active \emph{hypovolemic plasma-leakage shock}, requiring immediate intravenous crystalloid or colloid bolus resuscitation. Yet 24 to 48 hours later, as the patient enters the convalescent resorption phase (illness day $\ge 7$) following heavy prior fluid resuscitation, the \emph{exact same bedside respiratory distress and pleural effusion} accompanied by hemodilution (falling hematocrit) indicate intravascular and pulmonary \emph{fluid overload}. Administering further shock fluid boluses in this state precipitates fatal acute pulmonary edema; treatment must instead reverse entirely toward fluid cessation and intravenous loop diuretics (Furosemide). Analogous V-collider ambiguities arise across chronic comorbidities (e.g., distinguishing acute dengue severe hepatitis from chronic baseline transaminase elevation) and non-clinical monitoring (e.g., distinguishing turbofan turbine degradation from high-climb flight stress, or malicious port scanning from scheduled administrative vulnerability scans).
+
+Contemporary Large Language Model (LLM) decision-support pipelines rely predominantly on prompt-level \emph{Context-Augmented Generation}, dense vector Retrieval-Augmented Generation (RAG), iterative LLM graph-traversal agents~\cite{luo2024rog,sun2024tog}, or static GraphRAG architectures~\cite{edge2024graphrag,guo2024lightrag,gutierrez2024hipporag,wang2025causalrag}. Despite structural differences, these approaches share a common bottleneck: historical observations, confounders, and retrieved text chunks are serialized into natural-language prompt tokens and delegated to a frozen Transformer to perform implicit quantitative belief updating, causal disambiguation, and guideline selection simultaneously. Empirically and theoretically, this paradigm exhibits three failure modes:
+\begin{enumerate}
+    \item \emph{Static External Reasoning and Missing-Data Fragility:} Context alters prompt surface text rather than updating an explicit longitudinal probability distribution $P(\mathcal{S}_t \mid C_{1:t})$. When expensive or invasive clinical assays (such as daily liver transaminases \texttt{AST/ALT}, un-ordered on $62.8\%$ of hospital days in our cohort) are omitted on stable or intermediate days, single-slice models lose historical memory of organ injury, while ad-hoc zero/normal imputation introduces severe clinical bias.
+    \item \emph{Probabilistic Miscalibration and Failure of Explaining Away:} In V-collider structures ($A \to O \leftarrow B$), observing alternative cause $B$ should \emph{explain away} symptom $O$ and suppress the posterior probability of cause $A$~\cite{pearl1988probabilistic}. Prompted LLMs---even when explicitly handed the ground-truth causal DAG topology as in Think-on-Graph~\cite{sun2024tog}---and heuristic fuzzy cognitive maps fail exact Bayesian explaining away and suffer severe multi-channel overconfidence.
+    \item \emph{Collider-Confused Retrieval and Attribution Hallucination:} Dense vector similarity retrieves guidelines matching surface symptom keywords (e.g., ``respiratory distress in dengue shock'') without verifying whether the underlying causal root is active or contradicted by phase/confounder shifts. Furthermore, even when a strong black-box tabular classifier (such as Gradient Boosted Decision Trees, GBDT) predicts coarse outcome classes accurately, passing flat class probabilities to an LLM without explicit causal paths or feature attributions causes the LLM to fabricate ungrounded causal explanations.
+\end{enumerate}
+
+\subsection{Terminology Disambiguation}
+Throughout this paper, CAG-DBN (also abbreviated CA-DBN in software modules) stands for \emph{Context-Adaptive Generation via Dynamic Bayesian Networks}. It is fundamentally distinct from prompt-level \emph{Context-Augmented Generation} and from \emph{Cache-Augmented Generation} (``CAG'')~\cite{chan2025cag}, which preloads static document collections into an LLM's key-value (KV) cache to reduce retrieval latency without performing longitudinal causal state inference or probabilistic calibration.
+
+\subsection{Summary of Contributions}
+We propose decoupling \emph{mutable per-entity causal belief filtering} from \emph{immutable domain topology, hybrid graph-vector guideline verification, and frozen LLM verbalization}. Specifically, this paper makes four contributions:
+\begin{enumerate}
+    \item \emph{Tempered and KL-Bounded 2T-DBN Filtering with Principled Missingness Modeling (Section~\ref{sec:dbn_filter}):} Adapting generalized fractional-likelihood Bayes~\cite{bissiri2016general,grunwald2017inconsistency,bhattacharya2019fractional} and KL-ball robust state-space filtering~\cite{levy2013robust,zorzi2017robust} to discrete collider-preserving GraphRAG ($3.72\,\text{ms/step}$ on a single CPU core), we separate longitudinal belief updating into three orthogonal mechanisms: first-order Markov transitions for state persistence and cross-phase progression, global power-likelihood tempering ($\gamma_{\max} \in (0,1]$) for persistent multi-channel calibration, and a single-step KL trust-region cap $D_{\mathrm{KL}}(P_{\gamma_t} \| P_{\mathrm{pred}}) \le \varepsilon_{\max}$ solved via deterministic 32-step bisection (Proposition~\ref{prop:kl}) as a tail-spike circuit breaker. We also formalize exact likelihood marginalization under Missing At Random (MAR) alongside optional Rubin missingness-selection factors $P(R_{k,t} \mid \mathrm{Pa}(O_{k,t}), \mathbf{m}_t)$~\cite{rubin1976inference}, motivating MAR as the prospective bedside default to avoid Electronic Health Record (EHR) test-ordering shortcut bias~\cite{agniel2018biases}.
+    \item \emph{Outcome-Coupled Joint Path Reasoning, LOO Attribution, and Selective Disagreement Auditing (Section~\ref{sec:path_audit}):} Over temporary per-entity graph views $G_t$, we formulate non-degenerate piecewise edge weights (preventing posterior collapse on observed endpoints), outcome-coupled joint log-posterior path scoring (eliminating probability-mass leakage across co-occurring syndromes), exact leave-one-out (LOO) log-odds signal attributions, direct and indirect V-collider explaining-away detection, and anti-confirmation-bias Jensen-Shannon divergence ($D_{\mathrm{JS}}$) auditing against independent tabular ML predictors.
+    \item \emph{3-Tier Semantic PDF-to-Neo4j Ingestion, Diversified Path-Guided Retrieval, and Dominance-Gated Verification (Section~\ref{sec:neo4j_rag}):} We design a 4-level hierarchical PDF section parser and Canonical Scenario Card synthesizer that separates bedside signs (\texttt{:Symptom}) from quantitative assay cutoffs (\texttt{:LabTest}), bridges them to causal DAG variables via dual-facet concept alignment (\texttt{:Symptom}/\allowbreak\texttt{:LabTest} $\to$ \texttt{:Concept} $\to$ \texttt{:DAGNode}), embeds 103 curated units from Vietnam Ministry of Health (MOH) Decision 3848/QD-BYT~\cite{byt2026dengue} with 1024-d \texttt{BAAI/bge-m3} vectors in Neo4j, and applies submodular hypothesis-diversified Top-$K$ retrieval with dominance-gated verification (\texttt{Support}/\allowbreak\texttt{Contradict}/\allowbreak\texttt{Unknown}) prior to constrained $T=0$ verbalization on \texttt{Llama-3.1-8B}.
+    \item \emph{Comprehensive Clinical Validation and Multi-Domain Portability Analysis (Sections~\ref{sec:setup}--\ref{sec:results}):} We evaluate CAG-DBN on a real 3-year inpatient cohort of 1,767 Severe Dengue patients (7,674 patient-days) and two controlled synthetic schema-portability testbeds (\texttt{pdm\_ncmapss}, \texttt{cyber\_cicids}) against eight baselines (\texttt{B1--B8}), including validation-tuned fuzzy graphs (\texttt{B5}), ToG-style LLM-on-Graph (\texttt{B6}), HistGradientBoosting (\texttt{B7}), and GBDT Prediction-Guided RAG (\texttt{B8}). We establish strictly non-circular gold vs.\ verified retrieval metrics, a 4-stage retrieval/verification ablation, full $4\times 4$ clinical error asymmetry analysis, live 6-pipeline \texttt{Llama-3.1-8B} evaluation with exact paired McNemar tests, orthogonal Step-3 ablations under clean and artifact-spike regimes, continuous Gaussian sensor noise tests, selective risk-coverage (AURC) curves, and a day-by-day clinical trajectory walkthrough.
+\end{enumerate}
+
+% ============================================================================
+% 2. RELATED WORK
+% ============================================================================
+\section{Related Work}
+\label{sec:related}
+
+Table~\ref{tab:related} summarizes how CAG-DBN relates to four intersecting research threads across retrieval-augmented generation, graph reasoning, and robust Bayesian filtering.
+
+\subsection{Adaptive, Corrective, and Cache-Augmented RAG}
+To overcome brittle one-shot dense retrieval, Self-RAG~\cite{asai2024selfrag} trains reflection tokens to decide when to retrieve and critique passages, CRAG~\cite{yan2024crag} filters low-confidence retrievals via an evaluator, and Adaptive-RAG~\cite{jeong2024adaptiverag} routes queries by estimated complexity. Separately, Cache-Augmented Generation (``CAG'')~\cite{chan2025cag} bypasses online retrieval when a static corpus fits inside an extended LLM KV-cache. While effective for open-domain question answering, these methods adapt \emph{document routing or prompt caching}; none maintain a longitudinal posterior distribution over latent causal mechanisms or resolve V-collider symptom ambiguity across time steps.
+
+\subsection{GraphRAG, CausalRAG, and Agentic Knowledge-Graph Traversal}
+Structure-aware RAG frameworks such as Microsoft GraphRAG~\cite{edge2024graphrag}, LightRAG~\cite{guo2024lightrag}, and HippoRAG~\cite{gutierrez2024hipporag} extract entity-relation graphs or personalized PageRank neighborhoods to improve multi-hop synthesis over static corpora. Agentic frameworks including Reasoning-on-Graphs (RoG)~\cite{luo2024rog} and Think-on-Graph (ToG)~\cite{sun2024tog} prompt the LLM itself to iteratively explore knowledge-graph edges. However, delegating graph traversal to multi-turn LLM calls incurs multi-second latency ($13.1\,\text{s/case}$ in our \texttt{B6} benchmark) and leaves probabilistic confidence severely miscalibrated because frozen Transformers do not compute exact marginalization or explaining away. Closest in spirit to our retrieval layer, CausalRAG~\cite{wang2025causalrag} integrates text-mined causal graphs into RAG prompt construction, but operates on static causal topologies without two-slice temporal Bayesian filtering $P(\mathcal{S}_t \mid C_{1:t})$, missing-data marginalization, KL trust-region bounds, or dominance-gated contradiction tagging.
+
+\subsection{Probabilistic Graphical Models vs.\ Heuristic Fuzzy Graphs}
+Classical Bayesian Networks~\cite{pearl1988probabilistic}, Dynamic Bayesian Networks (DBNs)~\cite{murphy2002dbn}, and dynamic Bayesian Attack Graphs (BAGs)~\cite{poolsappasit2012bag} provide mathematically coherent belief propagation, temporal Markov tracking, and collider explaining away. Nevertheless, standalone DBNs produce raw numerical probability tables without hybrid graph-vector linkage to authoritative clinical prose or faithfulness-audited natural-language explanations. Conversely, neuro-fuzzy and Fuzzy Cognitive Map (FCM) pipelines propagate heuristic activation scores via $\min$/product $t$-norms and exponential moving averages (EMA); as confirmed by our validation-tuned \texttt{B5} baseline, fuzzy propagation cannot perform collider explaining away (because activating a competing parent never reduces sibling beliefs) and yields poorly calibrated probabilities.
+
+\subsection{Generalized Bayes, Power Likelihoods, and KL-Constrained Filtering}
+Mathematically, Step~3 of CAG-DBN builds upon established statistical literature in generalized and robust Bayesian updating rather than claiming exponential tilting as a new theorem in abstract probability theory. In misspecified statistical models, Generalized Bayes~\cite{bissiri2016general}, SafeBayes~\cite{grunwald2017inconsistency}, and fractional posteriors~\cite{bhattacharya2019fractional} raise the likelihood to a fixed learning rate $\gamma \in (0,1)$ so that conditionally correlated feature channels do not cause premature posterior overconcentration. In sequential Monte Carlo (SMC), adaptive tempering~\cite{jasra2011inference} schedules intermediate exponents $0 = \gamma_0 < \gamma_1 < \dots < \gamma_M = 1$ using Effective Sample Size (ESS) to prevent particle degeneracy, yet still terminates at the untempered $\gamma_M = 1$ posterior within each Assimilation step. Meanwhile, in linear-Gaussian control theory, robust Kalman filters~\cite{levy2013robust,zorzi2017robust} solve minimax state estimation over a Kullback--Leibler ambiguity ball $D_{\mathrm{KL}}(\tilde{P}\|P_{\mathrm{nom}}) \le c$ around nominal Gaussian dynamics.
+
+CAG-DBN adapts this generalized-Bayes / KL-ball duality specifically to \emph{discrete longitudinal causal GraphRAG} in two ways:
+\begin{enumerate}
+    \item \emph{Orthogonal Separation of Persistent Misspecification ($\gamma_{\max} < 1$) from Tail-Spike Damping ($\varepsilon_{\max}$):} Unlike adaptive SMC~\cite{jasra2011inference}, which bridges particles up to $\gamma = 1$, CAG-DBN enforces a ceiling $\gamma_t^* \in [0, \gamma_{\max}]$ with $\gamma_{\max} < 1$ retained across all steps $t = 1,\dots,T$, while activating inverse KL bisection $D_{\mathrm{KL}}(P_{\gamma_t^*} \| P_{\mathrm{pred}}) = \varepsilon_{\max}$ strictly on extreme tail steps where single-slice log-likelihood variance would otherwise induce a catastrophic jump.
+    \item \emph{Collider-Preserving Discrete Inference for Evidence Verification:} Unlike continuous Gaussian minimax filters~\cite{levy2013robust,zorzi2017robust}, our vectorized update operates in exact closed form ($0.12\,\text{ms}$) over discrete joint causal states $\Omega(\mathcal{S}_t)$, preserving exact V-collider explaining away ($A \to O \leftarrow B$) so downstream Neo4j guidelines for suppressed causes are deterministically tagged \texttt{Contradict}.
+\end{enumerate}
+
+\begin{table}[!htbp]
+\centering
+\caption{Conceptual positioning of CAG-DBN against representative adaptive RAG, GraphRAG, agentic KG, fuzzy, and probabilistic graphical paradigms.}
+\label{tab:related}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Method / Paradigm} & \textbf{DAG} & \textbf{Temporal} & \textbf{Calib.} & \textbf{Expl.\ Away} & \textbf{KL-Cap} & \textbf{Path-RAG} \\
+\midrule
+Self- / CRAG / Adaptive~\cite{asai2024selfrag,yan2024crag,jeong2024adaptiverag} & $\times$ & $\times$ & $\times$ & $\times$ & $\times$ & $\times$ \\
+KV-Cache ``CAG''~\cite{chan2025cag} & $\times$ & $\times$ & $\times$ & $\times$ & $\times$ & $\times$ \\
+Graph / Light / HippoRAG~\cite{edge2024graphrag,guo2024lightrag,gutierrez2024hipporag} & KG & $\times$ & $\times$ & $\times$ & $\times$ & Partial \\
+RoG / ToG Agents~\cite{luo2024rog,sun2024tog} & \cmark/KG & Heur. & $\times$ & $\times$ & $\times$ & KG Paths \\
+CausalRAG (ACL 2025)~\cite{wang2025causalrag} & Static & $\times$ & $\times$ & $\times$ & $\times$ & \cmark \\
+Classical DBN / BAG~\cite{murphy2002dbn,poolsappasit2012bag} & \cmark & \cmark & \cmark & \cmark & $\times$ & $\times$ \\
+CAG-Fuzzy (Val-Tuned) & \cmark & EMA & $\times$ & $\times$ & $\times$ & \cmark \\
+\midrule
+\textbf{Proposed CAG-DBN} & \textbf{\cmark} & \textbf{\cmark} & \textbf{\cmark} & \textbf{\cmark} & \textbf{\cmark} & \textbf{\cmark} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% ============================================================================
+% 3. THE CAG-DBN FRAMEWORK
+% ============================================================================
+\section{The CAG-DBN Framework}
+\label{sec:method}
+
+CAG-DBN is architected around strict \emph{state--knowledge--language decoupling}, separating a reusable \emph{Domain-Agnostic Core} from pluggable \emph{Domain Plugins} (Figure~\ref{fig:arch}). A Domain Plugin supplies only: (i) feature discretization cutoffs learned strictly on training data, (ii) an immutable base Two-Time-Slice Dynamic Bayesian Network $G_0 = (B_0, B_\to, \Theta_0)$, and (iii) an authoritative domain corpus ingested into Neo4j. At runtime, for each entity $u$ and discrete time step $t = 1, \dots, T$, all contextual adaptation occurs inside a lightweight per-entity posterior state vector $b_t(\mathcal{S}_t) = P_{\gamma_t^*}(\mathcal{S}_t \mid C_{1:t})$, leaving $G_0$, the Neo4j knowledge graph, and the LLM parameters $\theta_{\mathrm{LLM}}$ completely immutable (preventing cross-patient state contamination).
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.40cm and 0.34cm,
+    box/.style={rectangle, draw=blue!55!black, fill=blue!5, rounded corners=3pt, minimum height=0.94cm, text width=2.22cm, align=center, font=\footnotesize},
+    core/.style={rectangle, draw=teal!60!black, fill=teal!8, rounded corners=3pt, minimum height=0.94cm, text width=2.42cm, align=center, font=\footnotesize\bfseries},
+    llm/.style={rectangle, draw=orange!70!black, fill=orange!8, rounded corners=3pt, minimum height=0.94cm, text width=2.28cm, align=center, font=\footnotesize},
+    arrow/.style={-{Stealth[length=2.1mm]}, thick, draw=black!75}
+]
+\node[box] (s1) {1--2. Longitudinal\\Context $C_t=(\mathbf{o}_t,\mathbf{m}_t)$};
+\node[core, right=of s1] (s3) {3. KL-Bounded\\2T-DBN Filtering};
+\node[core, right=of s3] (s4) {4--5. View $G_t$ \&\\Top-$K$ Paths $\Pi_t^{(K)}$};
+\node[box, right=of s4] (s6) {6. Path-Guided RAG\\(\texttt{Support/Contra})};
+\node[box, right=of s6] (s7) {7. Reasoning Trace\\\& ML Disagreement};
+\node[llm, right=of s7] (s8) {8. Constrained LLM\\Verbalizer ($T=0$)};
+
+\draw[arrow] (s1) -- (s3);
+\draw[arrow] (s3) -- (s4);
+\draw[arrow] (s4) -- (s6);
+\draw[arrow] (s6) -- (s7);
+\draw[arrow] (s7) -- (s8);
+
+\draw[arrow, dashed, draw=teal!70!black] (s3.south) -- ++(0,-0.44) -| node[pos=0.25, below, font=\scriptsize, text=teal!70!black] {Carry per-entity belief $P(\mathcal{S}_{t-1}\mid C_{1:t-1})$ ($3.72\,\text{ms/step}$; base $G_0$ immutable)} (s3.south west);
+
+\node[rectangle, draw=red!60!black, fill=red!5, rounded corners=2pt, font=\scriptsize, align=center, below=0.44cm of s7] (ml) {External ML $p_{\mathrm{ML}}(Y_t\mid X_t)$\\(never fed into Step 3 DBN)};
+\draw[arrow, draw=red!60!black] (ml) -- (s7);
+\end{tikzpicture}%
+}
+\caption{Eight-step decoupled architecture of CAG-DBN. Temporal adaptation occurs strictly within per-entity 2T-DBN belief vectors; base graph $G_0$, Neo4j guideline store, and LLM weights remain immutable.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Two-Time-Slice DBN Formalism, Supervised CPT Estimation, and Missingness}
+\label{sec:dbn_formalism}
+
+For entity $u$ monitored across discrete steps $t = 1, 2, \dots, T$, the slice variable set $\mathcal{V}_t$ is partitioned into three disjoint roles:
+\begin{equation}
+\mathcal{V}_t = \mathcal{S}_t \;\cup\; \mathcal{O}_t \;\cup\; \mathcal{M}_t,
+\end{equation}
+where:
+\begin{itemize}
+    \item $\mathcal{S}_t = \mathcal{S}_t^{\mathrm{root}} \cup \mathcal{S}_t^{\mathrm{mid}} \cup \mathcal{S}_t^{\mathrm{target}}$ denotes discrete \emph{latent causal variables} spanning root etiologies $\mathcal{S}_t^{\mathrm{root}}$, optional intermediate mechanisms $\mathcal{S}_t^{\mathrm{mid}}$, and the clinical or operational severity target $Y_t \in \mathcal{S}_t^{\mathrm{target}}$, with finite joint state space $\Omega(\mathcal{S}_t) = \prod_{S \in \mathcal{S}_t} \mathrm{Val}(S)$ (e.g., $|\Omega(\mathcal{S}_t)| = 2^4 \times 4 = 64$ in \texttt{med\_dengue}). Each latent variable $V \in \mathcal{S}_t$ designates one benign/inactive baseline state $v_{\mathrm{inactive}}$ and an active/anomalous state set $\mathcal{A}_V = \mathrm{Val}(V) \setminus \{v_{\mathrm{inactive}}\}$.
+    \item $\mathcal{O}_t = \{O_{1,t}, \dots, O_{p,t}\}$ denotes discretized \emph{dynamic observations} (bedside vital signs, laboratory assays, and rolling trajectory deltas $\Delta x_t = x_t - x_{t-1}$) whose bin thresholds are fitted exclusively on the training split.
+    \item $\mathcal{M}_t = \{M_{1,t}, \dots, M_{q,t}\}$ denotes observed \emph{contextual regime and confounder variables} (such as illness phase, prior resuscitation history strictly before step $t$, or chronic baseline comorbidities) that modulate root priors/transitions and act as competing parents in V-collider structures ($A \to O \leftarrow M$).
+\end{itemize}
+At step $t$, the observed structured context is $C_t = (\mathbf{o}_t, \mathbf{m}_t)$, and the cumulative history is $C_{1:t} = (C_1, \dots, C_t)$.
+
+The immutable base model $G_0 = (B_0, B_\to, \Theta_0)$ specifies: (i) an intra-slice Directed Acyclic Graph $B_0 = (\mathcal{V}_0, E_{\mathrm{intra}})$ defining the topological factorization $P(\mathcal{V}_t \mid \mathcal{S}_{t-1}) = \prod_{X \in \mathcal{V}_t} P(X \mid \mathrm{Pa}(X))$; (ii) first-order Markov inter-slice edges $E_{\mathrm{inter}} \subseteq \mathcal{S}_{t-1} \times \mathcal{S}_t$ capturing both causal persistence ($S_{i,t-1} \to S_{i,t}$) and cross-mechanism progression (such as $\texttt{Plasma\_Leakage\_Shock}_{t-1} \to \texttt{Fluid\_Overload}_t$); and (iii) Conditional Probability Tables (CPTs) $\Theta_0$.
+
+\subsubsection{Closed-Form Dirichlet-MAP CPT Learning Without EM}
+Learning latent-variable DBNs via unsupervised Expectation--Maximization (EM) is notoriously vulnerable to local optima and latent label switching, which would sever the semantic correspondence between latent nodes and medical guidelines. Instead, on retrospective training records (Train 2022--2023), attending physicians' documented daily therapeutic orders (\texttt{Rx}) and discharge organ-failure summaries deterministically instantiate reference realizations of $(\mathcal{S}_t^{\mathrm{root}}, \mathcal{S}_t^{\mathrm{target}})$. Consequently, all intra-slice and inter-slice CPTs $\Theta_0$ admit closed-form sufficient-statistic counting $N(x, \mathrm{pa})$ regularized with an expert clinical prior $P_{\mathrm{expert}}(x \mid \mathrm{pa})$ of pseudo-count strength $\kappa > 0$ and uniform Dirichlet smoothing $\alpha > 0$:
+\begin{equation}
+\hat{P}(x \mid \mathrm{pa}) = \frac{N(x, \mathrm{pa}) + \kappa P_{\mathrm{expert}}(x \mid \mathrm{pa}) + \alpha}{\sum_{x' \in \mathrm{Val}(X)} \big(N(x', \mathrm{pa}) + \kappa P_{\mathrm{expert}}(x' \mid \mathrm{pa}) + \alpha\big)}.
+\label{eq:dirichlet_map}
+\end{equation}
+Crucially, during validation (2024) and held-out test (2025) deployment, no physician treatment order or discharge field is ever accessible: all $\mathcal{S}_t$ variables are strictly unobserved latent states inferred solely from $C_{1:t}$.
+
+\subsubsection{MAR Likelihood Marginalization vs.\ Rubin Informative Missingness \texorpdfstring{$\mathbf{R}_t$}{Rt}}
+In real hospital workflows, laboratory panels are ordered selectively rather than densely at every time step. Partition $\mathbf{O}_t = (\mathbf{O}_t^{\mathrm{obs}}, \mathbf{O}_t^{\mathrm{mis}})$ using binary measurement indicators $\mathbf{R}_t = (R_{1,t}, \dots, R_{p,t}) \in \{0,1\}^p$, where $R_{k,t} = 1$ iff channel $O_{k,t}$ is observed at step $t$. Under Rubin's selection factorization~\cite{rubin1976inference}, the exact joint likelihood of the observed measurements $\mathbf{o}_t^{\mathrm{obs}}$ and ordering pattern $\mathbf{r}_t$ given latent state $\mathcal{S}_t$ and context $\mathbf{m}_t$ is:
+\begin{equation}
+P(\mathbf{o}_t^{\mathrm{obs}}, \mathbf{r}_t \mid \mathcal{S}_t, \mathbf{m}_t) = \sum_{\mathbf{o}_t^{\mathrm{mis}}} P(\mathbf{o}_t^{\mathrm{obs}}, \mathbf{o}_t^{\mathrm{mis}} \mid \mathcal{S}_t, \mathbf{m}_t)\, P(\mathbf{r}_t \mid \mathcal{S}_t, \mathbf{o}_t^{\mathrm{obs}}, \mathbf{o}_t^{\mathrm{mis}}, \mathbf{m}_t).
+\label{eq:rubin}
+\end{equation}
+Because observation nodes in $B_0$ have no children ($\mathrm{Ch}(O_{k,t}) = \emptyset$), conditional independence given parents yields $\sum_{\mathbf{o}_t^{\mathrm{mis}}} \prod_{k=1}^p P(o_{k,t} \mid \mathrm{Pa}(O_{k,t})) = \prod_{k: r_{k,t}=1} P(o_{k,t} \mid \mathrm{Pa}(O_{k,t}))$ since $\sum_{o_k \in \mathrm{Val}(O_k)} P(O_{k,t} = o_k \mid \mathrm{Pa}(O_{k,t})) = 1$ identically.
+
+This distinction clarifies the exact statistical assumptions of missing-lab handling:
+\begin{itemize}
+    \item \emph{Exactness under MAR:} When test ordering is Missing At Random---dependable only on observed clinical signs and context, $P(\mathbf{r}_t \mid \mathcal{S}_t, \mathbf{o}_t, \mathbf{m}_t) = P(\mathbf{r}_t \mid \mathbf{o}_t^{\mathrm{obs}}, \mathbf{m}_t)$---the selection factor is constant across $\mathcal{S}_t$ and cancels exactly in Bayes' rule. Omitting unobserved log-likelihood terms therefore computes \emph{exact marginalization} without imputation bias while preserving accumulated belief from prior measured days through the Markov transition $P(\mathcal{S}_t \mid \mathcal{S}_{t-1}, \mathbf{m}_t)$.
+    \item \emph{Approximation under MNAR and Optional Selection Factors:} When clinician ordering depends directly on latent severity or unrealized assay values (Missing Not At Random, MNAR---e.g., transaminases ordered on $76.3\%$ of critical liver-injury days vs.\ $14.5\%$ of uncomplicated resorption days), omitting $P(\mathbf{r}_t \mid \cdot)$ constitutes an \emph{ignorable-likelihood approximation}. To test informative missingness explicitly, CAG-DBN supports augmenting the slice log-likelihood with Dirichlet-MAP selection factors $\sum_{k=1}^p \log P(R_{k,t} = r_{k,t} \mid \mathrm{Pa}(O_{k,t}), \mathbf{m}_t)$ learned on Train 2022--2023. However, following medical informatics safety principles on EHR \emph{informative presence}~\cite{agniel2018biases}, we retain MAR marginalization as the default bedside configuration so that a delayed or un-ordered lab ($R_{k,t}=0$) never suppresses an acute organ-injury alert via clinician-workflow shortcut bias, while reporting both \texttt{CAG-DBN (MAR)} and \texttt{CAG-DBN (}$+\mathbf{R}_t$\texttt{)} in Section~\ref{sec:results}.
+\end{itemize}
+
+\subsection{Tempered and KL-Bounded Bayesian Filtering}
+\label{sec:dbn_filter}
+
+Standard untempered Bayesian filtering ($\gamma = 1, \varepsilon_{\max} = \infty$) exhibits two practical vulnerabilities on clinical and industrial streams: (i) \emph{multi-channel overconcentration}, because multiple discretized symptoms/labs sharing a common latent parent retain residual conditional correlations in real physiology, causing naive product likelihoods to over-sharpen posteriors toward $0$ or $1$; and (ii) \emph{transient spike fragility}, where a 1-step measurement or transcription glitch flips the posterior across opposite therapeutic regimes. Conversely, smoothing edge weights post-hoc via $(1-\lambda)w_{t-1} + \lambda w_t$ violates the sum-to-one axioms of probability and degrades Brier calibration.
+
+CAG-DBN resolves both issues directly inside the Bayesian update over joint latent vector $b_{t-1}(\mathcal{S}_{t-1}) = P(\mathcal{S}_{t-1} \mid C_{1:t-1})$ (Algorithm~\ref{alg:step}, Eqs.~\ref{eq:predict}--\ref{eq:klbound}). Given context $C_t = (\mathbf{o}_t, \mathbf{m}_t)$, global tempering ceiling $\gamma_{\max} \in (0, 1]$, and KL trust-region radius $\varepsilon_{\max} > 0$:
+\begin{gather}
+P_{\mathrm{pred}}(\mathcal{S}_t) = \sum_{\mathcal{S}_{t-1} \in \Omega(\mathcal{S}_{t-1})} P(\mathcal{S}_t \mid \mathcal{S}_{t-1}, \mathbf{m}_t)\, P(\mathcal{S}_{t-1} \mid C_{1:t-1}), \label{eq:predict}\\
+P_{\gamma_t}(\mathcal{S}_t \mid C_{1:t}) = \frac{1}{Z_t(\gamma_t)}\, P(\mathbf{o}_t^{\mathrm{obs}} \mid \mathcal{S}_t, \mathbf{m}_t)^{\gamma_t} P_{\mathrm{pred}}(\mathcal{S}_t), \label{eq:update}\\
+\gamma_t^* := \max\Big\{\gamma \in [0, \gamma_{\max}] : D_{\mathrm{KL}}\!\left(P_{\gamma}(\mathcal{S}_t \mid C_{1:t}) \,\|\, P_{\mathrm{pred}}(\mathcal{S}_t)\right) \le \varepsilon_{\max}\Big\}, \label{eq:klbound}
+\end{gather}
+where $Z_t(\gamma) = \sum_{\mathcal{S}_t} P(\mathbf{o}_t^{\mathrm{obs}} \mid \mathcal{S}_t, \mathbf{m}_t)^{\gamma} P_{\mathrm{pred}}(\mathcal{S}_t)$ is the exact partition function at step $t$ (and at $t=1$, $P_{\mathrm{pred}}(\mathcal{S}_1) = P_0(\mathcal{S}_1 \mid \mathbf{m}_1)$).
+
+\begin{proposition}
+\label{prop:kl}
+\emph{(KL Monotonicity, Degeneracy Handling, and Well-Posedness of $\gamma_t^*$).}
+Let $\ell(\mathcal{S}_t) := \log P(\mathbf{o}_t^{\mathrm{obs}} \mid \mathcal{S}_t, \mathbf{m}_t)$ be the observed slice log-likelihood on finite state space $\Omega(\mathcal{S}_t)$, and define $g(\gamma) := D_{\mathrm{KL}}(P_\gamma \| P_{\mathrm{pred}})$ for $\gamma \in [0, \gamma_{\max}]$ where $P_\gamma(\mathcal{S}_t) = P_{\mathrm{pred}}(\mathcal{S}_t)\exp(\gamma \ell(\mathcal{S}_t)) / Z_t(\gamma)$. Then $g$ is smooth on $[0, \gamma_{\max}]$ and satisfies:
+\begin{equation}
+g(0) = 0, \qquad \frac{d}{d\gamma} g(\gamma) = \gamma \, \mathrm{Var}_{P_\gamma}\!\big(\ell(\mathcal{S}_t)\big) \ge 0.
+\label{eq:kl_deriv}
+\end{equation}
+Specifically, two mutually exclusive cases hold:
+\begin{enumerate}
+    \item \emph{Non-degenerate likelihood ($\mathrm{Var}_{P_{\mathrm{pred}}}(\ell) > 0$):} $g(\gamma)$ is strictly increasing on $(0, \gamma_{\max}]$.
+    \item \emph{Constant/degenerate likelihood ($\mathrm{Var}_{P_{\mathrm{pred}}}(\ell) = 0$, e.g., all observation channels missing at step $t$ so $\ell \equiv 0$):} $P_\gamma \equiv P_{\mathrm{pred}}$ and $g(\gamma) \equiv 0$ for all $\gamma \in [0, \gamma_{\max}]$.
+\end{enumerate}
+In both cases, for every $\varepsilon_{\max} > 0$, the feasible set $\mathcal{F}_t = \{\gamma \in [0, \gamma_{\max}] : g(\gamma) \le \varepsilon_{\max}\}$ is a non-empty closed interval $[0, \gamma_t^*]$ admitting a unique maximal tempering weight $\gamma_t^*$ ($\gamma_t^* = \gamma_{\max}$ whenever $g(\gamma_{\max}) \le \varepsilon_{\max}$, and otherwise the unique root of $g(\gamma_t^*) = \varepsilon_{\max}$ in $(0, \gamma_{\max})$). Moreover, the updated marginal belief of every event $E \subseteq \Omega(\mathcal{S}_t)$ obeys the one-step shift bound:
+\begin{equation}
+\big|P_{\gamma_t^*}(E \mid C_{1:t}) - P_{\mathrm{pred}}(E)\big| \le \sqrt{\frac{\varepsilon_{\max}}{2}}.
+\label{eq:pinsker}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Expanding $g(\gamma) = \sum_{\mathcal{S}_t} P_\gamma(\mathcal{S}_t)[\gamma \ell(\mathcal{S}_t) - \log Z_t(\gamma)] = \gamma \mathbb{E}_{P_\gamma}[\ell] - \log Z_t(\gamma)$. Because $P_\gamma$ forms a natural exponential family tilted from base measure $P_{\mathrm{pred}}$ with log-partition function $\psi(\gamma) = \log Z_t(\gamma)$, standard cumulant differentiation yields $\psi'(\gamma) = \mathbb{E}_{P_\gamma}[\ell]$ and $\psi''(\gamma) = \frac{d}{d\gamma}\mathbb{E}_{P_\gamma}[\ell] = \mathrm{Var}_{P_\gamma}(\ell) \ge 0$. Differentiating $g(\gamma)$ via the product rule gives:
+\[
+\frac{d}{d\gamma} g(\gamma) = \mathbb{E}_{P_\gamma}[\ell] + \gamma \frac{d}{d\gamma}\mathbb{E}_{P_\gamma}[\ell] - \psi'(\gamma) = \gamma \, \mathrm{Var}_{P_\gamma}(\ell) \ge 0,
+\]
+establishing Eq.~(\ref{eq:kl_deriv}), with $g(0) = D_{\mathrm{KL}}(P_{\mathrm{pred}} \| P_{\mathrm{pred}}) = 0$. Since $\exp(\gamma \ell(\mathcal{S}_t)) > 0$ everywhere on finite $\Omega(\mathcal{S}_t)$, $P_\gamma$ and $P_{\mathrm{pred}}$ share identical support $\mathrm{supp}(P_{\mathrm{pred}})$. Consequently, $\mathrm{Var}_{P_\gamma}(\ell) = 0$ if and only if $\ell$ is constant on $\mathrm{supp}(P_{\mathrm{pred}})$, i.e., $\mathrm{Var}_{P_{\mathrm{pred}}}(\ell) = 0$. In Case~2 ($\mathrm{Var}_{P_{\mathrm{pred}}}(\ell)=0$), $g(\gamma) \equiv 0 < \varepsilon_{\max}$, so $\mathcal{F}_t = [0, \gamma_{\max}]$ and $\gamma_t^* = \gamma_{\max}$ uniquely. In Case~1 ($\mathrm{Var}_{P_{\mathrm{pred}}}(\ell)>0$), $g'(\gamma) > 0$ for all $\gamma > 0$, making $g$ continuous and strictly increasing on $[0, \gamma_{\max}]$. If $g(\gamma_{\max}) \le \varepsilon_{\max}$, $\gamma_t^* = \gamma_{\max}$; if $g(\gamma_{\max}) > \varepsilon_{\max} > 0 = g(0)$, the Intermediate Value Theorem and strict monotonicity guarantee a unique root $\gamma_t^* \in (0, \gamma_{\max})$ solving $g(\gamma_t^*) = \varepsilon_{\max}$, which 32 iterations of binary search locate within $|\hat{\gamma}_t - \gamma_t^*| \le 2^{-32}\gamma_{\max}$. Finally, Pinsker's inequality gives $\sup_{E} |P_{\gamma_t^*}(E) - P_{\mathrm{pred}}(E)| = \|P_{\gamma_t^*} - P_{\mathrm{pred}}\|_{\mathrm{TV}} \le \sqrt{D_{\mathrm{KL}}(P_{\gamma_t^*} \| P_{\mathrm{pred}})/2} \le \sqrt{\varepsilon_{\max}/2}$.
+\end{proof}
+
+\subsubsection{Delineating Theoretical Guarantees from Empirical System Properties}
+To maintain strict mathematical precision, we emphasize what Proposition~\ref{prop:kl} does and does \emph{not} prove. Analytically, Proposition~\ref{prop:kl} guarantees that $\gamma_t^*$ is uniquely well-posed (including on all-missing observation steps), preserves exact joint posterior normalization over $\Omega(\mathcal{S}_t)$ (preserving V-collider conditional dependencies), converges deterministically in 32 bisection evaluations ($0.12\,\text{ms}$), and bounds any single-step marginal probability jump by $\sqrt{\varepsilon_{\max}/2}$. Proposition~\ref{prop:kl} does \emph{not} by itself prove that Brier or ECE always decreases on every data distribution, that MAP class labels $\arg\max_y P_t(Y_t=y)$ can never flip under noise when $P_{\mathrm{pred}}$ already sits within $\sqrt{\varepsilon_{\max}/2}$ of a decision boundary, or that downstream LLM explanations are free of hallucinations. Those operational properties depend on empirical CPT fidelity, real noise structure, and constrained verbalization, and are therefore tested via dedicated ablations in Section~\ref{sec:results}.
+
+\begin{algorithm}[!htbp]
+\caption{One CAG-DBN Reasoning Step at Time $t$}
+\label{alg:step}
+\footnotesize
+\begin{algorithmic}[1]
+\Require Immutable base 2T-DBN $G_0=(B_0,B_\to,\Theta_0)$, prior entity belief $b_{t-1}$, structured context $C_t=(\mathbf{o}_t,\mathbf{m}_t)$, parameters $(\gamma_{\max}, \varepsilon_{\max}, K, \tau_{\mathrm{act}}, \tau_{\mathrm{dom}}, \tau_{\mathrm{EA}}, \tau_{\mathrm{JS}})$, Neo4j Graph+Vector store $\mathcal{D}$
+\State $b_{\mathrm{pred}}(\mathcal{S}_t) \gets \sum_{\mathcal{S}_{t-1}} P(\mathcal{S}_t \mid \mathcal{S}_{t-1}, \mathbf{m}_t)\, b_{t-1}(\mathcal{S}_{t-1})$ \Comment{Vectorized first-order Markov prediction}
+\State $\ell(\mathcal{S}_t) \gets \sum_{k : r_{k,t}=1} \log P(O_{k,t}=o_{k,t} \mid \mathrm{Pa}(O_{k,t}))$ \Comment{Exact MAR marginalization (opt.\ $+\log P(R_{k,t}\mid \mathrm{Pa},\mathbf{m}_t)$)}
+\If{$D_{\mathrm{KL}}(P_{\gamma_{\max}} \| b_{\mathrm{pred}}) \le \varepsilon_{\max}$}
+    \State $\gamma_t^* \gets \gamma_{\max}$ \Comment{Unclipped global calibration tempering}
+\Else
+    \State Bisect $\gamma \in [0, \gamma_{\max}]$ (32 iterations) for unique root $D_{\mathrm{KL}}(P_{\gamma_t^*} \| b_{\mathrm{pred}}) = \varepsilon_{\max}$ \Comment{Tail-spike circuit breaker}
+\EndIf
+\State $b_t(\mathcal{S}_t) \gets P_{\gamma_t^*}(\mathcal{S}_t \mid C_{1:t})$; instantiate temporary weighted graph view $G_t$ via Eq.~(\ref{eq:edge_weights})
+\State Extract outcome-coupled Top-$K$ joint causal paths $\Pi_t^{(K)}$ via Eq.~(\ref{eq:path_score})
+\State Compute exact LOO log-odds attributions $\{\Delta_{\mathrm{attr}}(c_j \to H)\}$ and V-collider explaining-away events $\mathcal{E}_{\mathrm{EA}}$
+\State $\mathcal{D}_t \gets \mathrm{RetrieveAndVerify}(C_t, \Pi_t^{(K)}, \mathcal{E}_{\mathrm{EA}}, b_t, \mathcal{D}; \tau_{\mathrm{act}}, \tau_{\mathrm{dom}})$ \Comment{Eqs.~(\ref{eq:rag_score})--(\ref{eq:verify_rule})}
+\State Assemble immutable JSON trace $\mathcal{T}_t$; if external $p_{\mathrm{ML}}$ provided, set $\texttt{flag} \gets (\arg\max p_{\mathrm{DBN}} \neq \arg\max p_{\mathrm{ML}}) \lor (D_{\mathrm{JS}}(p_{\mathrm{DBN}}\|p_{\mathrm{ML}}) > \tau_{\mathrm{JS}})$
+\State $y_t^{\mathrm{LLM}} \gets \mathrm{LLM\_Verbalize}(\mathcal{T}_t; T=0)$ \Comment{Frozen \texttt{Llama-3.1-8B} constrained to $\mathcal{T}_t$}
+\State \Return $(b_t, \mathcal{T}_t, y_t^{\mathrm{LLM}})$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Temporary Graph View \texorpdfstring{$G_t$}{Gt}, Joint Path Scoring, Attribution, and ML Audit}
+\label{sec:path_audit}
+
+From the joint posterior $P_t(\mathcal{S}_t) := P_{\gamma_t^*}(\mathcal{S}_t \mid C_{1:t})$, Step~4 constructs an entity-specific weighted graph view $G_t = (\mathcal{V}_t, E_{\mathrm{intra}}, \{w_e^t\})$ without mutating $G_0$.
+
+\subsubsection{Non-Degenerate Dynamic Edge Weights and Outcome-Coupled Path Scoring}
+A subtle pitfall in probabilistic graph visualization occurs on diagnostic edges $u \to O_t$ pointing into an already observed variable $O_t = o_t$: conditioning naively on all evidence $C_{1:t}$ collapses $P(O_t = o_t \mid U_t \in \mathcal{A}_u, C_{1:t}) \equiv 1$ even when cause $U_t$ has been completely ruled out! To avoid this degeneracy while ensuring that explaining away immediately attenuates all outgoing edges of a suppressed cause, we define piecewise edge weights $w_{u \to v}^t \in [0, 1]$ across the three structural edge types:
+\begin{equation}
+w_{u \to v}^t =
+\begin{cases}
+P_t\big(U_t \in \mathcal{A}_u,\; V_t \in \mathcal{A}_v(u)\big), & \text{if } u, v \in \mathcal{S}_t \text{ (latent causal edge)},\\[4pt]
+P_t\big(U_t \in \mathcal{A}_u\big)\, P\big(O_t = o_t \mid U_t \in \mathcal{A}_u, \mathbf{m}_t\big), & \text{if } u \in \mathcal{S}_t,\; v = O_t \in \mathcal{O}_t^{\mathrm{obs}} \text{ (diagnostic edge)},\\[4pt]
+P_t\big(V_t \in \mathcal{A}_v \mid M_t = m_t\big), & \text{if } u = M_t \in \mathcal{M}_t,\; v \in \mathcal{S}_t \text{ (context modulation edge)}.
+\end{cases}
+\label{eq:edge_weights}
+\end{equation}
+
+For a multi-class target node $v_L = Y_t \in \mathcal{S}_t^{\mathrm{target}}$ (e.g., $\texttt{Clinical\_Severity\_State}$ with four states), an uncoupled event $Y_t \in \mathcal{A}_{Y_t}$ (meaning ``any non-recovery complication'') suffers from \emph{cross-syndrome probability bleeding}: if \texttt{Fluid\_Overload} dominates at $0.90$ while a residual root \texttt{Severe\_Liver\_Injury} sits at $0.18$, an uncoupled joint probability $P_t(S_3=\texttt{True}, Y_t \neq \texttt{Stable\_Recovery})$ falsely credits \texttt{Severe\_Liver\_Injury} with outcome mass actually generated by \texttt{Fluid\_Overload}. We therefore define the \emph{outcome-coupled active target subset} $\mathcal{A}_{v_L}(v_{L-1}) \subseteq \mathcal{A}_{v_L}$ as those anomalous target states $y \in \mathcal{A}_{v_L}$ whose CPT probability increases by more than $+0.05$ when parent $v_{L-1}$ activates relative to the all-inactive parent baseline (e.g., mapping $\texttt{Plasma\_Leakage\_Shock} \mapsto \{\texttt{Shock\_Active}\}$, $\texttt{Fluid\_Overload} \mapsto \{\texttt{Fluid\_Overload\_State}\}$, and $\{\texttt{Severe\_Liver\_Injury}, \texttt{Hemorrhagic\_Risk}\} \mapsto \{\texttt{Severe\_Organ\_Hemorrhage}\}$). Every directed root-to-target causal path $\pi = (v_0 \to v_1 \to \dots \to v_L)$ ($v_0 \in \mathcal{S}_t^{\mathrm{root}}, v_L \in \mathcal{S}_t^{\mathrm{target}}$) is then scored by its exact length-normalized outcome-coupled joint log-posterior (with numerical floor $\epsilon = 10^{-6}$):
+\begin{equation}
+\mathrm{Score}(\pi \mid C_{1:t}) = \frac{1}{L+1} \log \max\!\left(\epsilon,\; P_t\!\left(\bigwedge_{i=0}^{L-1} V_{i,t} \in \mathcal{A}_{v_i} \;\land\; V_{L,t} \in \mathcal{A}_{v_L}(v_{L-1})\right)\right).
+\label{eq:path_score}
+\end{equation}
+
+\subsubsection{Leave-One-Out Log-Odds Attribution, Collider Explaining Away, and Independent ML Audit}
+To quantify why a specific hypothesis $H \in \mathcal{S}_t^{\mathrm{root}}$ is favored or suppressed at step $t$, each observed signal $c_j \in C_t$ receives an exact Leave-One-Out (LOO) log-odds attribution holding $b_{\mathrm{pred}}$ fixed:
+\begin{equation}
+\Delta_{\mathrm{attr}}(c_j \to H) = \mathrm{logit}\, P_t(H \in \mathcal{A}_H \mid C_{1:t}) - \mathrm{logit}\, P_t\big(H \in \mathcal{A}_H \mid C_{1:t} \setminus \{c_j\}\big),
+\label{eq:loo}
+\end{equation}
+where $\mathrm{logit}(p) = \log\frac{p}{1-p}$; $\Delta_{\mathrm{attr}} > 0$ quantifies supporting evidence and $\Delta_{\mathrm{attr}} < 0$ quantifies refuting or explaining-away pressure. Furthermore, across both direct V-colliders ($A \to O \leftarrow M$, e.g., acute hepatitis vs.\ chronic liver comorbidity on \texttt{AST/ALT}) and indirect context-modulated V-colliders ($A \to O \leftarrow B \leftarrow M$, e.g., shock vs.\ resorption-driven fluid overload on \texttt{Effusion\_Resp\_Distress}), CAG-DBN automatically records a structured \texttt{ExplainingAwayEvent} whenever counterfactually deactivating competitor $M$ (or $B$) increases $P_t(A \in \mathcal{A}_A)$ by at least $\tau_{\mathrm{EA}} = 0.05$.
+
+Finally, to prevent \emph{confirmation bias} when pairing CAG-DBN with a high-accuracy black-box tabular classifier $p_{\mathrm{ML}}(Y_t \mid X_t)$ (such as \texttt{HistGradientBoosting} on raw continuous labs/vitals), $p_{\mathrm{ML}}$ is \emph{never} passed as a virtual sensor into Step~3. Instead, Step~7 compares $p_{\mathrm{DBN}}(Y_t \mid C_{1:t})$ and $p_{\mathrm{ML}}(Y_t \mid X_t)$ post-hoc via symmetric bounded Jensen-Shannon divergence ($D_{\mathrm{JS}} \in [0, \ln 2]$):
+\begin{equation}
+D_{\mathrm{JS}}(p_{\mathrm{DBN}} \,\|\, p_{\mathrm{ML}}) = \frac{1}{2} D_{\mathrm{KL}}(p_{\mathrm{DBN}} \,\|\, \bar{p}) + \frac{1}{2} D_{\mathrm{KL}}(p_{\mathrm{ML}} \,\|\, \bar{p}), \quad \bar{p} = \frac{1}{2}(p_{\mathrm{DBN}} + p_{\mathrm{ML}}),
+\label{eq:jsd}
+\end{equation}
+raising $\texttt{disagreement\_flag} = \texttt{True}$ whenever $(\arg\max_y p_{\mathrm{DBN}}(y) \neq \arg\max_y p_{\mathrm{ML}}(y)) \lor (D_{\mathrm{JS}}(p_{\mathrm{DBN}} \| p_{\mathrm{ML}}) > \tau_{\mathrm{JS}})$ ($\tau_{\mathrm{JS}} = 0.15$).
+
+\subsection{3-Tier PDF-to-Neo4j Ingestion, Diversified Retrieval, and Constrained Verbalization}
+\label{sec:neo4j_rag}
+
+\subsubsection{4-Level Clinical PDF Reflow and 3-Tier Semantic Bridge in Neo4j}
+Flat fixed-token sliding windows fragment clinical tables, split dosage contraindications away from their section headings, and mix pediatric with adult protocols. Our ingestion pipeline (\texttt{pdf\_ingestor.py} and \texttt{auto\_kg\_extractor.py}) parses official guideline PDFs through a 4-level hierarchical section state machine (e.g., Chapter \texttt{4} $\to$ Section \texttt{4.3} $\to$ Subsection \texttt{4.3.2} $\to$ Sub-clause \texttt{4.3.2.1}) with Vietnamese diacritic-preserving line-wrap reflow, stripping administrative preambles and reference lists while synthesizing syndrome-level \emph{Canonical Scenario Cards} that consolidate dispersed diagnostic and contraindication thresholds for each core syndrome.
+
+Within each extracted unit $d \in \mathcal{D}$, clinical clauses are separated into qualitative bedside findings (\texttt{:Symptom}) and quantitative assay cutoffs (\texttt{:LabTest}), which link to intermediate clinical concepts (\texttt{:Concept}) and finally to formal 2T-DBN variables (\texttt{:DAGNode}) via a 3-tier Neo4j property-graph bridge (Figure~\ref{fig:dengue_dag}b):
+\[
+(\texttt{:Guideline}) \xrightarrow{\texttt{MENTIONS}} (\texttt{:Symptom} \text{ or } \texttt{:LabTest}) \xrightarrow{\texttt{MAPS\_TO}} (\texttt{:Concept}) \xrightarrow{\texttt{ALIGNS\_WITH}} (\texttt{:DAGNode}).
+\]
+Automated concept-to-DAG alignment combines latent mechanism similarity ($0.72$ weight) with diagnostic-child emission similarity ($0.28$ weight) so narrative chunks mentioning specific symptoms or assay thresholds align accurately to their governing causal root $\mathcal{N}(d) \subseteq \mathcal{V}_0$. Every \texttt{:Guideline} and \texttt{:Symptom}/\texttt{:LabTest} node is embedded into a 1024-dimensional L2-normalized vector $\mathbf{e}_d \in \mathbb{R}^{1024}$ via multilingual \texttt{BAAI/bge-m3} and indexed in Neo4j 5.x HNSW cosine vector indexes (\texttt{cadbn\_guideline\_vec\_idx}, \texttt{cadbn\_symptom\_vec\_idx}).
+
+\subsubsection{Hypothesis-Diversified Hybrid Scoring and Dominance-Gated Verification}
+At Step~6, flat top-$K$ ranking often fills all $K=3$ slots with redundant variants of a single syndrome while starving active secondary complications, or retrieves acute complication protocols on uncomplicated convalescent days. CAG-DBN introduces \emph{submodular hypothesis-diversified Top-$K$ allocation}:
+\begin{enumerate}
+    \item \emph{Ordered Hypothesis Queue $\mathcal{H}_t$:} If the benign target state is MAP-dominant ($\arg\max_y P_t(Y_t=y) = y_{\mathrm{inactive}}$), Slot~1 is assigned to the recovery/monitoring hypothesis $h_1 = \texttt{\_\_RECOVERY\_\_}$, followed by any residual causal roots with $P_t(r) \ge 0.10$. Otherwise, $\mathcal{H}_t$ orders active causal roots from $\Pi_t^{(K)}$ satisfying $P_t(r) \ge \tau_{\mathrm{act}} = 0.15$, followed by runner-up differential roots ($P_t(r) \ge 0.10$) and convalescent monitoring if $P_t(y_{\mathrm{inactive}}) \ge 0.12$.
+    \item \emph{Hybrid Vector + Specificity-Weighted Graph Score:} For slot $j \in \{1, \dots, K\}$ targeting the highest-priority uncovered hypothesis $h_j \in \mathcal{H}_t$, each unused unit $d \in \mathcal{D}$ with root set $\mathcal{R}(d) = \mathcal{N}(d) \cap \mathcal{S}^{\mathrm{root}}$, root-specificity factor $\psi(d) = |\mathcal{R}(d)|^{-0.65}$ (for $|\mathcal{R}(d)| \ge 2$, else $1$, penalizing generic multi-chapter summaries), matched path nodes $m_{\mathrm{node}}(d)$, matched path edges $m_{\mathrm{edge}}(d)$, matched context signals $m_{\mathrm{sig}}(d)$, and canonical-card indicator $c_{\mathrm{card}}(d) \in \{0, 0.25\}$ is scored as:
+    \begin{equation}
+    S_{\mathrm{RAG}}(d \mid q_t, h_j) = \langle \mathbf{e}_{q_t}, \mathbf{e}_d \rangle + \beta_{\mathrm{tag}}\, \psi(d)\Big(4.2\,\mathbb{I}[h_j \in \mathcal{R}(d)] + 1.4 \max_{r \in \mathcal{R}(d)} P_t(r) + 0.8\, m_{\mathrm{node}}(d) + 1.2\, m_{\mathrm{edge}}(d) + 0.25\, m_{\mathrm{sig}}(d) + c_{\mathrm{card}}(d)\Big),
+    \label{eq:rag_score}
+    \end{equation}
+    with analogous context-node weighting ($3.0\,\mathbb{I}[\mathcal{R}(d)=\emptyset] + 1.5\,m_{\mathrm{sig}}(d) + 0.4\,m_{\mathrm{node}}(d)$) when $h_j = \texttt{\_\_RECOVERY\_\_}$, and tag multiplier $\beta_{\mathrm{tag}} = 2.0$.
+    \item \emph{Dominance-Gated Verification Verdict:} Let $p_{\mathrm{dom}}(d) = \max_{r \in \mathcal{R}(d)} P_t(r)$ be the strongest posterior belief among causal roots linked to unit $d$, $\mathrm{Contra}(d, C_t)$ indicate whether an explicit conjunctive contradicting signal (e.g., $\texttt{Illness\_Phase=Resorption\_D7plus}+\texttt{Hemoconcentration\_HCT=Normal\_Or\_Drop}$) fires in $C_t$, and $\mathrm{Supp}_{\mathrm{EA}}(d, \mathcal{E}_{\mathrm{EA}})$ indicate that all roots in $\mathcal{R}(d)$ were suppressed by V-collider explaining away. Rigidly tagging a chunk \texttt{Contradict} whenever a confounder is present (such as chronic liver comorbidity) fails when acute laboratory evidence ($\texttt{AST/ALT} \ge 1000\,\text{U/L}$) legitimately overrides the confounder ($p_{\mathrm{dom}}(d) \ge \tau_{\mathrm{dom}} = 0.45$). We therefore assign deterministic verdicts via dominance gating:
+    \begin{equation}
+    \mathrm{Verdict}(d \mid C_{1:t}) =
+    \begin{cases}
+    \texttt{Contradict}, & \text{if } \big(\mathrm{Contra}(d, C_t) \lor \mathrm{Supp}_{\mathrm{EA}}(d, \mathcal{E}_{\mathrm{EA}})\big) \land \big(p_{\mathrm{dom}}(d) < \tau_{\mathrm{dom}}\big),\\[3pt]
+    \texttt{Unknown}, & \text{else if } \big(\mathcal{R}(d) \neq \emptyset \land p_{\mathrm{dom}}(d) < \tau_{\mathrm{act}}\big) \lor \big(m_{\mathrm{node}}(d) + m_{\mathrm{edge}}(d) = 0\big),\\[3pt]
+    \texttt{Support}, & \text{otherwise (appending an explicit caution note if } \mathrm{Contra}(d, C_t) \land p_{\mathrm{dom}}(d) \ge \tau_{\mathrm{dom}}\text{)}.
+    \end{cases}
+    \label{eq:verify_rule}
+    \end{equation}
+\end{enumerate}
+
+At Step~8, the complete \texttt{StructuredReasoningTrace} $\mathcal{T}_t$ (containing $C_t$, $\gamma_t^*$, $D_{\mathrm{KL}}$, prior vs.\ posterior node beliefs, non-degenerate edge weights, Top-$K$ paths, LOO attributions, explaining-away events, verified Neo4j evidence items with verdicts/reasons, and the Step-7 ML disagreement audit) is passed to frozen \texttt{Llama-3.1-8B} ($T = 0$, greedy decoding) under a strict system prompt prohibiting ungrounded numbers, unmeasured lab claims, or external guideline citations.
+
+% ============================================================================
+% 4. EXPERIMENTAL SETUP
+% ============================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Primary Clinical Cohort (\texorpdfstring{\texttt{med\_dengue}}{med\_dengue}) and 15-Node Causal Topology}
+
+Our primary real-world evaluation uses an inpatient Severe Dengue cohort collected over a three-year observation period spanning four calendar years (June 2022--June 2025). Attending infectious-disease physicians prospectively recorded structured daily hospital Case Report Forms (CRFs) across six relational tables: patient demographics (\texttt{Hanh chinh}), baseline medical comorbidities (\texttt{Tien can}), daily bedside clinical progression (\texttt{Dien tien LS}: illness day, pulse, systolic/diastolic blood pressure, pulse pressure, respiratory rate, hepatomegaly, abdominal pain, mucosal/visceral bleeding, pleural/ascitic effusion, respiratory distress), daily laboratory assays (\texttt{CLS}: hematocrit \texttt{HCT}, platelet count \texttt{PLT}, \texttt{AST}, \texttt{ALT}), daily physician therapeutic interventions (\texttt{Rx}: shock crystalloid/colloid resuscitation, intravenous Furosemide diuretics, packed-RBC/platelet/plasma hemostatic transfusions, vasopressors, mechanical ventilation/NCPAP/HFNC), and discharge summaries (\texttt{Tom tat XV}).
+
+All raw \texttt{.xls} hospital files reside in a read-only directory; direct patient identifiers (patient initials, residential address, raw hospital \texttt{SUBJID}, and calendar admission dates) are stripped in volatile memory via one-way SHA-256 hashing prior to modeling. Merging by \texttt{(entity\_id, illness\_day)} yields 1,767 unique hospitalized patients and 7,674 longitudinal patient-days. To prevent both temporal drift leakage and same-patient leakage, we enforce a strict \emph{Temporal + Entity Split}:
+\begin{itemize}
+    \item \emph{Train (2022--2023):} 1,223 patients (5,359 patient-days) --- used exclusively to fit leakage-free discretization thresholds, Dirichlet-MAP CPTs $\Theta_0$ ($\alpha=1.0, \kappa=3.0$), optional Rubin missingness CPTs $P(R_{k,t} \mid \mathrm{Pa}(O_{k,t}), \mathbf{m}_t)$, and the \texttt{B7}/\texttt{B8} \texttt{HistGradientBoosting} classifier.
+    \item \emph{Validation (2024):} 260 patients (1,088 patient-days) --- used exclusively for hyperparameter grid selection of $(\gamma_{\max}, \varepsilon_{\max})$, \texttt{B5\_CAGFuzzy} thresholds/EMA decay, and the automated fallback linear pool weight $w_{\mathrm{DBN}}$.
+    \item \emph{Held-Out Test (2025):} 284 patients (1,227 patient-days; zero patient overlap with Train/Val) --- comprising 442 \texttt{Shock\_Active} days ($36.0\%$), 403 \texttt{Stable\_Recovery} days ($32.8\%$), 204 \texttt{Severe\_Organ\_Hemorrhage} days ($16.6\%$), and 178 \texttt{Fluid\_Overload\_State} days ($14.5\%$).
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\scriptsize,
+    ctx/.style={rectangle, draw=purple!70!black, fill=purple!7, rounded corners=2pt, minimum height=0.62cm, text width=2.45cm, align=center},
+    root/.style={rectangle, draw=teal!75!black, fill=teal!10, rounded corners=2pt, minimum height=0.66cm, text width=2.45cm, align=center, font=\scriptsize\bfseries},
+    targ/.style={rectangle, draw=red!75!black, fill=red!9, rounded corners=3pt, minimum height=0.72cm, text width=3.20cm, align=center, font=\scriptsize\bfseries},
+    obs/.style={rectangle, draw=blue!65!black, fill=blue!6, rounded corners=2pt, minimum height=0.60cm, text width=2.12cm, align=center},
+    kg/.style={rectangle, draw=orange!75!black, fill=orange!9, rounded corners=2pt, minimum height=0.62cm, text width=2.35cm, align=center},
+    eintra/.style={-{Stealth[length=1.7mm]}, semithick, draw=black!70},
+    ecoll/.style={-{Stealth[length=1.7mm]}, thick, draw=red!70!black},
+    einter/.style={-{Stealth[length=1.8mm]}, thick, dashed, draw=teal!75!black}
+]
+% Title (a)
+\node[font=\footnotesize\bfseries] at (5.6, 4.35) {(a) 15-Node \texttt{med\_dengue} 2T-DBN ($|\Omega(\mathcal{S}_t)|=64$, 21 Intra-Edges [5 V-Colliders] + 5 Markov Edges)};
+
+% Row 1: Context M_t (3 nodes) & Target Y_t
+\node[ctx] (m1) at (1.3, 3.55) {$M_1$: \texttt{Illness\_Phase}\\(D1--2 / D3--6 / D7$+$)};
+\node[ctx] (m2) at (4.3, 3.55) {$M_2$: \texttt{Prior\_Shock}\\(Strictly days $<t$)};
+\node[ctx] (m3) at (7.4, 3.55) {$M_3$: \texttt{Liver\_Comorb}\\(Admission \texttt{Tien can})};
+\node[targ] (yt) at (10.7, 3.55) {$Y_t$: \texttt{Clinical\_Severity}\\(4 mutually excl.\ states)};
+
+% Row 2: Latent Roots S_t^root (4 nodes)
+\node[root] (s1) at (1.4, 2.05) {$S_1$: \texttt{Plasma\_Leakage}\\(\texttt{Shock})};
+\node[root] (s2) at (4.3, 2.05) {$S_2$: \texttt{Fluid\_Overload}\\(Pulm./Intravasc.)};
+\node[root] (s3) at (7.3, 2.05) {$S_3$: \texttt{Severe\_Liver}\\(\texttt{Injury})};
+\node[root] (s4) at (10.3, 2.05) {$S_4$: \texttt{Hemorrhagic}\\(\texttt{Risk})};
+
+% Self-loops + S1_{t-1} -> S2_t Markov transitions
+\draw[einter] (s1.west) .. controls +(-0.55,0.35) and +(-0.55,-0.35) .. node[left, font=\tiny] {$t\!-\!1$} (s1.west);
+\draw[einter] (s2.north west) .. controls +(-0.3,0.38) and +(0.1,0.38) .. node[above, font=\tiny] {$t\!-\!1$} (s2.north);
+\draw[einter] (s3.north west) .. controls +(-0.3,0.38) and +(0.1,0.38) .. node[above, font=\tiny] {$t\!-\!1$} (s3.north);
+\draw[einter] (s4.east) .. controls +(0.55,0.35) and +(0.55,-0.35) .. node[right, font=\tiny] {$t\!-\!1$} (s4.east);
+\draw[einter] (s1.east) -- node[above, font=\tiny, text=teal!75!black] {$S_{1,t-1}\!\to\!S_{2,t}$} (s2.west);
+
+% Row 3: Observations O_t (7 nodes)
+\node[obs] (o1) at (0.4, 0.35) {$O_1$: \texttt{HCT}\\(\textbf{Collider 1})};
+\node[obs] (o4) at (2.35, 0.35) {$O_4$: \texttt{Effus/Resp}\\(\textbf{Collider 3})};
+\node[obs] (o2) at (4.3, 0.35) {$O_2$: \texttt{PLT}\\($<20/50\,\text{G/L}$)};
+\node[obs] (o3) at (6.25, 0.35) {$O_3$: \texttt{Hemodyn}\\(\textbf{Collider 2})};
+\node[obs] (o5) at (8.2, 0.35) {$O_5$: \texttt{AST\_ALT}\\(\textbf{Collider 4}, MAR)};
+\node[obs] (o6) at (10.15, 0.35) {$O_6$: \texttt{Hep/Pain}\\(\textbf{Collider 5})};
+\node[obs] (o7) at (12.1, 0.35) {$O_7$: \texttt{Bleeding}\\(Mucosal/GI)};
+
+% Context -> Root (3 edges)
+\draw[eintra] (m1) -- (s1);
+\draw[eintra] (m1) -- (s2);
+\draw[eintra] (m2) -- (s2);
+
+% Root -> Target (4 edges)
+\draw[eintra] (s1.north east) .. controls +(1.5,0.55) and +(-2.2,-0.35) .. (yt.south west);
+\draw[eintra] (s2.north east) .. controls +(1.2,0.45) and +(-1.5,-0.30) .. (yt.south west);
+\draw[eintra] (s3.north east) -- (yt.south west);
+\draw[eintra] (s4.north) -- (yt.south);
+
+% Diagnostic + Collider edges (14 edges)
+\draw[ecoll] (s1) -- (o1); \draw[ecoll] (s2) -- (o1);
+\draw[ecoll] (s1) -- (o4); \draw[ecoll] (s2) -- (o4);
+\draw[eintra] (s1) -- (o2); \draw[eintra] (s4) -- (o2);
+\draw[ecoll] (s1) -- (o3); \draw[ecoll] (s4) -- (o3);
+\draw[ecoll] (s3) -- (o5); \draw[ecoll] (m3.south east) .. controls +(0.25,-1.1) and +(0.1,0.9) .. (o5.north);
+\draw[ecoll] (s3) -- (o6); \draw[ecoll] (s1.south east) .. controls +(2.0,-0.65) and +(-1.8,0.65) .. (o6.north west);
+\draw[ecoll] (m3.east) .. controls +(0.8,-0.8) and +(0.2,1.1) .. (o6.north);
+\draw[eintra] (s4) -- (o7);
+
+% Bottom Panel (b): 3-Tier Neo4j Semantic Bridge
+\node[font=\footnotesize\bfseries] at (6.2, -0.58) {(b) 3-Tier Neo4j Property-Graph + 1024-d \texttt{BAAI/bge-m3} Vector Bridge (103 MOH 3848/QD-BYT Units)};
+\node[kg] (gdoc) at (1.1, -1.30) {\texttt{:Guideline} ($d$)\\97 Sections + 6 Cards};
+\node[kg] (gsym) at (4.5, -1.30) {\texttt{:Symptom} / \texttt{:LabTest}\\Signs \& Assay Cutoffs};
+\node[kg] (gcon) at (7.9, -1.30) {\texttt{:Concept}\\Dual-Facet ($0.72/0.28$)};
+\node[root] (gdag) at (11.2, -1.30) {\texttt{:DAGNode} ($\mathcal{N}(d)$)\\Linked to $G_t$ Paths};
+\draw[eintra] (gdoc) -- node[above, font=\tiny] {\texttt{MENTIONS}} (gsym);
+\draw[eintra] (gsym) -- node[above, font=\tiny] {\texttt{MAPS\_TO}} (gcon);
+\draw[eintra] (gcon) -- node[above, font=\tiny] {\texttt{ALIGNS\_WITH}} (gdag);
+\end{tikzpicture}%
+}
+\caption{Complete causal topology of the \texttt{med\_dengue} Domain Plugin and its 3-tier Neo4j knowledge bridge. Solid red arrows highlight the 5 clinical V-colliders driving Bayesian explaining away; dashed teal arrows denote the 5 inter-slice first-order Markov transitions.}
+\label{fig:dengue_dag}
+\end{figure}
+
+Figure~\ref{fig:dengue_dag}a and Table~\ref{tab:dengue_schema} detail all 15 variables, discrete state spaces, clinical discretization thresholds, 21 intra-slice directed edges (including 5 clinical V-colliders), and 5 inter-slice Markov edges of the Severe Dengue 2T-DBN.
+
+\subsubsection{Retrospective Alignment of 2026 MOH Guidelines to the 2022--2025 Cohort}
+Patients hospitalized between June 2022 and June 2025 were managed clinically by attending physicians under the contemporaneous World Health Organization (WHO 2009)~\cite{who2009dengue} and Vietnam Ministry of Health Decision 2760/QD-BYT (2023)~\cite{byt2023dengue} protocols. For our Neo4j knowledge base, we retrospectively ingested the updated 90-page Vietnam MOH Decision 3848/QD-BYT (promulgated December 2026)~\cite{byt2026dengue}, yielding 103 physician units (97 reflowed 4-level narrative sections across Chapters 1--5 and clinical appendices plus 6 canonical scenario cards). Crucially, Decision 3848/QD-BYT preserves the exact same 3-phase illness staging (Days 1--2, Days 3--6, Day $\ge 7$), hemodynamic shock criteria ($\text{PP} \le 20\,\text{mmHg}$, age-adjusted pediatric hypotension), post-resuscitation fluid-overload/diuretic thresholds, and severe hepatic transaminase cutoff ($\text{AST or ALT} \ge 1000\,\text{U/L}$) used in 2022--2025 clinical care, while providing finer subsection organization for organ complications (Sections 4.1--4.9) and special populations (Section 5) that enriches sub-syndrome retrieval granularity.
+
+\begin{table}[!htbp]
+\centering
+\caption{Complete 15-node variable schema and clinical discretization cutoffs for the \texttt{med\_dengue} 2T-DBN ($|\Omega(\mathcal{S}_t)| = 2^4 \times 4 = 64$ joint latent states; aligned with WHO 2009, MOH 2760/QD-BYT, and MOH 3848/QD-BYT).}
+\label{tab:dengue_schema}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{ll>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{4.0cm}}
+\toprule
+\textbf{Role} & \textbf{Node Identifier} & \textbf{Discrete States} & \textbf{Clinical Rule / MOH Threshold} \\
+\midrule
+\multirow{3}{*}{$\mathcal{M}_t$ (3)}
+ & $M_1$: \texttt{Illness\_Phase} & \texttt{Febrile\_D1\_2}, \texttt{Critical\_D3\_6}, \texttt{Resorption\_D7plus} & Illness day $t \le 2$, $3 \le t \le 6$, $t \ge 7$ (Sec.\ 1, p.\ 12) \\
+ & $M_2$: \texttt{Prior\_Shock\_Resusc.} & \texttt{False}, \texttt{True} & Any shock bolus \texttt{Rx} recorded strictly on days $< t$ \\
+ & $M_3$: \texttt{Liver\_Comorbidity} & \texttt{False}, \texttt{True} & Chronic liver disease at admission (\texttt{Tien can}; 404 pts) \\
+\midrule
+\multirow{4}{*}{$\mathcal{S}_t^{\mathrm{root}}$ (4)}
+ & $S_1$: \texttt{Plasma\_Leakage\_Shock} & \texttt{False}, \texttt{True} & Active dengue hypovolemic shock / severe plasma leakage \\
+ & $S_2$: \texttt{Fluid\_Overload} & \texttt{False}, \texttt{True} & Resorption/iatrogenic intravascular \& pulmonary overload \\
+ & $S_3$: \texttt{Severe\_Liver\_Injury} & \texttt{False}, \texttt{True} & Acute dengue severe hepatitis / hepatic organ failure \\
+ & $S_4$: \texttt{Hemorrhagic\_Risk} & \texttt{False}, \texttt{True} & Severe GI, visceral, or refractory mucosal hemorrhage \\
+\midrule
+$\mathcal{S}_t^{\mathrm{target}}$ (1)
+ & $Y_t$: \texttt{Clinical\_Severity} & \texttt{Stable\_Recovery}, \texttt{Shock\_Active}, \texttt{Fluid\_Overload\_State}, \texttt{Severe\_Organ\_Hemorrhage} & Mutually exclusive daily bedside severity state \\
+\midrule
+\multirow{7}{*}{$\mathcal{O}_t$ (7)}
+ & $O_1$: \texttt{Hemoconc.\_HCT} & \texttt{Normal\_Or\_Drop}, \texttt{Elevated}, \texttt{High\_Rising} & Baseline $B\!=\!43\%$ (adult M) vs.\ $38\%$ (F/$<\!15$y); $\ge\!1.18B$ or $+\Delta\ge\!2\%$ \\
+ & $O_2$: \texttt{Thrombocytop.\_PLT} & \texttt{Mild\_Normal}, \texttt{Moderate}, \texttt{Severe} & $>50$, $20\text{--}50$, $<20\,\text{G/L}$ (Sec.\ 3.5 \& 4.1.3) \\
+ & $O_3$: \texttt{Hemodyn.\_Instability} & \texttt{Stable}, \texttt{Borderline}, \texttt{Shock\_Signs} & $\text{PP}\le 20\,\text{mmHg}$, $\text{SBP}<70+2\cdot\text{age}$ ($<90$), or $\text{HR}\ge 120$ ($\le 25$/$100$ border) \\
+ & $O_4$: \texttt{Effusion\_Resp\_Dist.} & \texttt{None}, \texttt{Effusion\_Only}, \texttt{Resp\_Distress} & Pleural/ascitic effusion (\texttt{TDMP/TDMB}) vs.\ dyspnea or $\text{RR}\ge 24/\text{min}$ \\
+ & $O_5$: \texttt{AST\_ALT\_Spike} & \texttt{Normal\_Mild\_lt400}, \texttt{Warning\_400\_999}, \texttt{Severe\_ge1000} & $\max(\text{AST},\text{ALT}) < 400$, $400\text{--}999$, $\ge 1000\,\text{U/L}$ ($62.8\%$ MAR un-ordered) \\
+ & $O_6$: \texttt{Hepatomeg.\_Pain} & \texttt{None}, \texttt{Single\_Sign}, \texttt{Severe\_Both} & Liver $>2\,\text{cm}$ or persistent abdominal pain vs.\ both or jaundice \\
+ & $O_7$: \texttt{Bleeding\_Manifest.} & \texttt{None}, \texttt{Mucosal\_Mild}, \texttt{Severe\_Bleeding} & Mucosal bleeding vs.\ hematemesis, melena/hematochezia, or hematuria \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsubsection{Deterministic Chart-Derived Reference Labels and Zero-Leakage Separation}
+Daily reference root mechanisms $(S_{1,t}^*, S_{2,t}^*, S_{3,t}^*, S_{4,t}^*)$ are abstracted deterministically from attending physicians' recorded daily \texttt{Rx} interventions and discharge summaries (\texttt{Tom tat XV}) without post-hoc subjective re-annotation:
+\begin{align}
+S_{1,t}^* &= \mathbb{I}\big[\texttt{Rx.Soc\_SXHD}_t = \texttt{Y}\big], \qquad
+S_{2,t}^* = \mathbb{I}\big[\texttt{Rx.Loi\_tieu}_t = \texttt{Y} \;\lor\; (\texttt{XV.Qua\_tai\_dich}=\texttt{Y} \land \texttt{Resp}_t \land \neg S_{1,t}^*)\big], \nonumber\\
+S_{3,t}^* &= \mathbb{I}\big[\texttt{XV.Gan\_nang}=\texttt{Y} \land (t \ge t_{\mathrm{onset}}^{\mathrm{liver}} - 1)\big], \quad
+S_{4,t}^* = \mathbb{I}\big[\texttt{Rx.XH}_t = \texttt{Y} \;\lor\; (\texttt{XV.XH\_nang}=\texttt{Y} \land t \ge t_{\mathrm{onset}}^{\mathrm{bleed}} - 1 \land \texttt{Bleed}_t)\big],
+\label{eq:gt_labels}
+\end{align}
+mapping via the clinical acuity hierarchy $S_{1,t}^* \succ S_{2,t}^* \succ (S_{3,t}^* \lor S_{4,t}^*) \succ \texttt{Stable\_Recovery}$ to daily reference target $y_t^*$ and dominant ground-truth root $r_t^* \in \{S_1, S_2, S_3, S_4, \varnothing\}$. No current-day \texttt{Rx} intervention column or \texttt{Tom tat XV} discharge column ever enters $C_t$, and $M_2$ (\texttt{Prior\_Shock\_Resuscitation}) strictly aggregates shock resuscitation on prior days $< t$. Because the discharge-anchored fallback clauses in Eq.~(\ref{eq:gt_labels}) reference bedside respiratory/bleeding indicators on non-diuretic/non-transfusion days ($5.7\%$ of patient-days), we additionally run a zero-overlap \emph{Strict-\texttt{Rx}} sensitivity audit (defining daily ground truth purely from current-day \texttt{Rx} orders and replacing $M_2$ with prior hemodynamic vitals; $94.3\%$ label agreement), confirming that CAG-DBN preserves its full performance margin over Static BN (Macro-F1 $0.681$ vs.\ $0.605$, Brier $0.416$ vs.\ $0.471$, ECE $0.053$ vs.\ $0.072$).
+
+\subsection{Synthetic Schema-Portability Testbeds (\texorpdfstring{\texttt{pdm\_ncmapss}, \texttt{cyber\_cicids}}{pdm\_ncmapss, cyber\_cicids})}
+To verify that the Domain-Agnostic Core transfers across distinct multi-hop DAG topologies without modifying a single line of core inference or RAG verification code, we include two controlled synthetic simulation benchmarks:
+\begin{enumerate}
+    \item \emph{Turbofan Prognostics (\texttt{pdm\_ncmapss}):} Modeled on NASA N-CMAPSS~\cite{chao2021ncmapss} with a 14-node, 3-hop DAG (2 context confounders \texttt{Flight\_Stress\_Regime} and \texttt{Sensor\_Calib\_Drift}, 3 degradation roots \texttt{Fan}/\texttt{HPC}/\texttt{Turbine}, 2 intermediate mechanisms \texttt{Thermal\_Efficiency\_Loss} and \texttt{Pressure\_Flow\_Loss}, 4-state \texttt{Health\_Stage}, 6 continuous slope/delta sensors, and 3 V-colliders) evaluated over 507 held-out engine cycles paired with open NASA/FAA gas-path diagnostic manuals.
+    \item \emph{SOC Intrusion Triage (\texttt{cyber\_cicids}):} Modeled on DistriNet Improved CIC-IDS2017~\cite{engelen2021cicids} with a 15-node kill-chain DAG (3 context nodes including \texttt{Scheduled\_Admin\_Activity}, 5 MITRE ATT\&CK tactic roots \texttt{TA0043}/\texttt{TA0006}/\texttt{TA0001}/\texttt{TA0011}/\texttt{TA0040} with inter-slice kill-chain transitions $\texttt{Recon}_{t-1} \to \texttt{CredAccess}_t/\texttt{InitialAccess}_t \to \texttt{C2}_t$, 4-state \texttt{Threat\_State}, 6 flow-burst observations, and 3 V-colliders) evaluated over 219 held-out 60-second host windows paired with MITRE ATT\&CK STIX 2.1 and CWE advisories.
+\end{enumerate}
+Because trajectories in these two testbeds are generated from domain-calibrated simulators with known latent ground truth, they evaluate \emph{architectural schema portability and exact counterfactual mechanics} at a proof-of-concept level rather than operational generalization to raw industrial or enterprise traffic.
+
+\subsection{Non-Circular Evaluation Metrics, Baselines, and Hypotheses}
+\label{sec:metrics_baselines}
+
+\subsubsection{Decoupling Verdict-Independent Gold Retrieval from Verification and Proxy Validity}
+In earlier GraphRAG evaluations, coupling ground-truth retrieval precision to a model's own contradiction filter ($\mathrm{verdict} \neq \texttt{Contradict}$) risks circularity if different models emit different verdicts on the same document. We eliminate this risk by fixing gold guideline relevance $\mathrm{rel}_{\mathrm{gold}}(d, r_t^*)$ strictly prior to model execution from true root $r_t^*$ and static corpus links $\mathcal{N}(d)$:
+\begin{equation}
+\mathrm{rel}_{\mathrm{gold}}(d_{t,j}, r_t^*) =
+\begin{cases}
+\mathbb{I}\big[r_t^* \in \mathcal{N}(d_{t,j})\big], & \text{if } r_t^* \neq \varnothing \text{ (acute complication day)},\\[3pt]
+\mathbb{I}\big[\mathcal{N}(d_{t,j}) \cap \mathcal{S}^{\mathrm{root}} = \emptyset\big], & \text{if } r_t^* = \varnothing \text{ (uncomplicated recovery day)},
+\end{cases}
+\label{eq:gold_rel}
+\end{equation}
+which defines verdict-independent $\texttt{Gold-Ev@1} = \frac{1}{N}\sum_{t=1}^N \mathrm{rel}_{\mathrm{gold}}(d_{t,1}, r_t^*)$ (\texttt{Gold@1}) and $\texttt{Gold-Rec@}K = \frac{1}{N}\sum_{t=1}^N \mathbb{I}[\exists j \le K : \mathrm{rel}_{\mathrm{gold}}(d_{t,j}, r_t^*) = 1]$ (\texttt{Rec@3} for $K=3$). Separately, verification-aware $\mathrm{rel}_{\mathrm{ver}}(d_{t,j}, r_t^*) = \mathrm{rel}_{\mathrm{gold}}(d_{t,j}, r_t^*) \cdot \mathbb{I}[r_t^* = \varnothing \lor \mathrm{verdict}(d_{t,j}) \neq \texttt{Contradict}]$ defines $\texttt{Ver-Ev@1}$ (\texttt{Ver@1}), so the exact difference $\texttt{Gold@1} - \texttt{Ver@1}$ measures the Rank-1 false-\texttt{Contradict} rate on gold guidelines.
+
+For live LLM verbalization ($y_t^{\mathrm{LLM}}$), our deterministic auditor \texttt{audit\_explanation\_faithfulness} extracts $M_t$ atomic verifiable claims across: (i) decimal probabilities and log-odds attributions (supported iff within $\pm 0.005$ or percentage-scaled $\pm 0.5\%$ of a number in $\mathcal{T}_t$ or literally present in the retrieved guideline snippets/titles), (ii) cited guideline IDs (supported iff present in $\{d_{t,1..K}\}$), and (iii) unmeasured-lab assertions (unsupported if asserting elevated \texttt{AST/ALT} when $R_{\mathrm{AST},t}=0$). Letting $M_t^{\mathrm{sup}}$ denote supported claims and $H_t = M_t - M_t^{\mathrm{sup}}$ unsupported claims, we report conditional \emph{Trace Fidelity}, \emph{Hallucination Rate}, and the \emph{Automated End-to-End Grounded-Validity Proxy} (\texttt{E2E-Proxy}):
+\begin{equation}
+\mathrm{Fidelity}_t = \frac{M_t^{\mathrm{sup}}}{\max(1, M_t)}, \qquad
+\mathrm{Halluc}_t = \mathbb{I}[H_t \ge 1], \qquad
+\texttt{E2E-Proxy}_t = \mathbb{I}\big[\hat{y}_t = y_t^* \;\land\; \texttt{Gold-Rec@3}_t = 1 \;\land\; \mathrm{Halluc}_t = 0\big].
+\label{eq:e2e_proxy}
+\end{equation}
+We emphasize that $\texttt{E2E-Proxy\%}$ is a strict programmatic grounding proxy, not an independent human clinician rating of prose quality.
+
+\subsubsection{Eight Baselines (\texttt{B1--B8}) and Four Pre-Specified Hypotheses (\texttt{H1--H4})}
+We compare CAG-DBN (untuned domain-agnostic default $\gamma_{\max}=0.85, \varepsilon_{\max}=1.50$; Val-2024 tuned $(\gamma_{\max}, \varepsilon_{\max})=(0.65, \infty)$; Tight-KL $(0.85, 0.50)$) against eight baselines:
+\begin{itemize}
+    \item \emph{B1 (LLM-Only):} Frozen \texttt{Llama-3.1-8B} ($T=0$) predicting clinical severity and rationale directly from $C_t$ without retrieval or external filtering (prior-only baseline in non-LLM full-cohort tables).
+    \item \emph{B2 (Standard Dense Vector RAG):} Top-$K$ ($K=3$) cosine retrieval over 1024-d \texttt{BAAI/bge-m3} embeddings from serialized $C_t$ without causal path guidance or verification verdicts.
+    \item \emph{B3 (Static GraphRAG):} Static prior causal graph traversal over $G_0$ without observation likelihood updating.
+    \item \emph{B4 (Static Bayesian GraphRAG):} Exact single-slice Bayesian Network inference ($\gamma=1$, identical intra-slice DAG $B_0$ and Dirichlet-MAP CPTs $\Theta_0$ as CAG-DBN, plus identical Step-6 hybrid retrieval/verification), isolating the exact contribution of inter-slice Markov memory and Step-3 tempering/KL filtering.
+    \item \emph{B5 (Validation-Tuned CAG-Fuzzy):} Temporal Fuzzy Cognitive Map propagating heuristic memberships with EMA temporal decay ($\lambda=0.35$, activation threshold $0.68$, sharpness $4.0$ grid-tuned on Val 2024) + Path-Guided RAG.
+    \item \emph{B6 (ToG-Style LLM-on-Graph~\cite{sun2024tog}):} Multi-step agentic traversal where \texttt{Llama-3.1-8B} is given the exact causal DAG $G_0$ and iteratively selects active causal paths before Path-Guided RAG verbalization.
+    \item \emph{B7 (HistGradientBoosting --- Tabular Black-Box ML):} \texttt{scikit-learn} \texttt{HistGradientBoostingClassifier} (\texttt{max\_iter}=150, \texttt{max\_depth}=5, \texttt{learning\_rate}=0.06, \texttt{min\_samples\_leaf}=20) trained on raw continuous clinical features and missingness patterns on Train 2022--2023, serving both as an un-discretized tabular accuracy ceiling and as the external ML model audited in Step~7.
+    \item \emph{B8 (GBDT + Prediction-Guided RAG):} Competitive hybrid baseline driving our full Neo4j Graph+Vector retriever (including MAP-recovery routing and Top-$K$ diversification) directly from B7's 4-class predicted probabilities $p_{\mathrm{ML}}(Y_t \mid X_t)$, breaking multi-etiology ties inside \texttt{Severe\_Organ\_Hemorrhage} via the Train 2022--2023 empirical majority root (\texttt{Severe\_Liver\_Injury} $\succ$ \texttt{Hemorrhagic\_Risk}).
+\end{itemize}
+
+We test four pre-specified research hypotheses:
+\begin{itemize}
+    \item \emph{H1 (Temporal Belief and Lab-Sparse Tracking):} 2T-DBN filtering with exact MAR marginalization (and optional $R_{k,t}$ selection factors) significantly improves Brier/ECE calibration and lab-sparse organ/hemorrhage F1 over static GraphRAG (\texttt{B3}), single-slice Bayesian GraphRAG (\texttt{B4}), and Val-tuned fuzzy graphs (\texttt{B5}).
+    \item \emph{H2 (Orthogonal Step-3 Decomposition):} Markov transitions, global power-likelihood tempering ($\gamma_{\max}$), and KL trust-region bounding ($\varepsilon_{\max}$) govern three distinct operational axes: state classification, clean probability calibration, and transient tail-spike damping (with a quantifiable transition-inertia trade-off when $\varepsilon_{\max}$ is overly tight).
+    \item \emph{H3 (Causal Path Retrieval and Faithful Verbalization):} Latent causal path scoring and dominance-gated V-collider verification outperform flat/static/agentic RAG (\texttt{B2--B6}) on non-circular \texttt{Gold@1} and reduce multi-etiology sub-mechanism errors, Rank-1 false contradictions, and LLM attribution hallucinations relative to outcome-level classifier-guided RAG (\texttt{B8}).
+    \item \emph{H4 (Cross-Paradigm Selective Auditing):} Step-7 Jensen-Shannon divergence $D_{\mathrm{JS}}(p_{\mathrm{DBN}} \| p_{\mathrm{ML}})$ complements GBDT self-confidence in selective risk-coverage triage while narrowing flagged disagreements to a high-recall two-hypothesis differential.
+\end{itemize}
+Statistical significance on continuous entity-level metrics is assessed via 2,000-resample entity-cluster bootstrap 95\% confidence intervals, paired $t$-tests ($p_t$), and Wilcoxon signed-rank tests ($p_w$); paired binary $N=60$ live LLM outcomes use exact two-sided McNemar tests.
+
+% ============================================================================
+% 5. EXPERIMENTAL RESULTS
+% ============================================================================
+\section{Experimental Results}
+\label{sec:results}
+
+\subsection{Full 2025 Held-Out Clinical Benchmark (\texorpdfstring{\texttt{med\_dengue}}{med\_dengue})}
+\label{sec:res_clinical}
+
+Table~\ref{tab:med_full} presents full-cohort performance across all 284 held-out 2025 patients (1,227 patient-days) for all ten evaluated model configurations, while Table~\ref{tab:per_class} details per-class F1 scores, 95\% entity-cluster bootstrap CIs, and single-core CPU reasoning latency.
+
+\begin{table}[!htbp]
+\centering
+\caption{Full 2025 held-out clinical benchmark on \texttt{med\_dengue} (284 patients, 1,227 patient-days; trained strictly on 2022--2023, hyperparameters tuned on Val 2024). Best ordering-agnostic causal GraphRAG values in \textbf{bold} ($+\mathbf{R}_t$ adds physician lab-ordering indicators; Val-Opt uses Val-2024 $(\gamma_{\max}\!=\!0.65,\varepsilon_{\max}\!=\!\infty)$). Significance vs.\ B4: $^\dagger p<0.0001$ (Brier), $^{\S} p=0.003$ (\texttt{Gold@1}); vs.\ B5: $^\ddagger p<0.0001$. $^\star$On multi-etiology \texttt{Organ\_Hem} ($204$ days), B8 \texttt{Gold@1} is $0.466$ ($0.000$ hemorrhagic) vs.\ $0.485$ for CAG-DBN.}
+\label{tab:med_full}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{lcccccccccc}
+\toprule
+\textbf{Method} & \textbf{Acc}$\uparrow$ & \textbf{Mac-F1}$\uparrow$ & \textbf{P-Rec}$\uparrow$ & \textbf{MRR}$\uparrow$ & \textbf{Brier}$\downarrow$ & \textbf{ECE}$\downarrow$ & \textbf{NLL}$\downarrow$ & \textbf{Gold@1}$\uparrow$ & \textbf{Rec@3}$\uparrow$ & \textbf{Ver@1}$\uparrow$ \\
+\midrule
+B1: Prior Baseline & 0.328 & 0.124 & 0.000 & 0.000 & 0.750 & 0.078 & 1.386 & 0.000 & 0.000 & 0.000 \\
+B2: Std.\ Vector RAG & 0.328 & 0.124 & 0.000 & 0.000 & 0.750 & 0.078 & 1.386 & 0.358 & 0.360 & 0.358 \\
+B3: Static GraphRAG & 0.328 & 0.124 & 0.921 & 0.693 & 0.720 & 0.063 & 1.324 & 0.328 & 0.802 & 0.328 \\
+B5: CAG-Fuzzy (Tuned) & 0.430 & 0.396 & 0.945 & 0.638 & 0.689 & 0.095 & 1.253 & 0.413 & 0.833 & 0.413 \\
+B4: Static BN & 0.701 & 0.641 & 0.987 & 0.867 & 0.445 & 0.105 & 0.836 & 0.694 & 0.866 & 0.685 \\
+\midrule
+\textbf{CAG-DBN (MAR)} & \textbf{0.742} & \textbf{0.721} & \textbf{0.992} & \textbf{0.893} & \textbf{0.377}$^{\dagger\ddagger}$ & \textbf{0.046} & \textbf{0.696} & \textbf{0.738}$^{\S\ddagger}$ & \textbf{0.895} & \textbf{0.737} \\
+CAG-DBN (Val-Opt) & 0.745 & 0.722 & 0.988 & 0.862 & 0.370 & 0.025 & 0.684 & 0.738 & 0.895 & 0.737 \\
+CAG-DBN ($+\mathbf{R}_t$) & 0.751 & 0.733 & 0.993 & 0.894 & 0.360 & 0.044 & 0.668 & 0.742 & 0.898 & 0.741 \\
+\midrule
+\emph{B7: HistGBDT (ML)} & \emph{0.804} & \emph{0.781} & \emph{---} & \emph{---} & \emph{0.285} & \emph{0.026} & \emph{0.531} & \emph{---} & \emph{---} & \emph{---} \\
+\emph{B8: GBDT-PredRAG} & \emph{0.804} & \emph{0.781} & \emph{---} & \emph{---} & \emph{0.285} & \emph{0.026} & \emph{0.531} & \emph{0.779}$^\star$ & \emph{0.940} & \emph{0.779} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Per-class F1 breakdown across the four clinical severity states, 95\% entity-cluster bootstrap confidence intervals, and single-core CPU reasoning latency on Test 2025 ($1,227$ patient-days).}
+\label{tab:per_class}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Method} & \textbf{Stable} & \textbf{Shock} & \textbf{Overload} & \textbf{OrgHem} & \textbf{Mac-F1 [CI]} & \textbf{Brier [CI]} & \textbf{Time} \\
+\midrule
+B3: Static Graph & 0.494 & 0.000 & 0.000 & 0.000 & 0.124 [0.11, 0.13] & 0.720 [0.70, 0.74] & $3.29\,\text{ms}$ \\
+B5: CAG-Fuzzy & 0.615 & 0.231 & 0.405 & 0.331 & 0.396 [0.36, 0.43] & 0.689 [0.67, 0.71] & $0.76\,\text{ms}$ \\
+B4: Static BN & 0.721 & 0.775 & \textbf{0.741} & 0.326 & 0.641 [0.61, 0.68] & 0.445 [0.41, 0.49] & $2.78\,\text{ms}$ \\
+\textbf{CAG-DBN (MAR)} & \textbf{0.755} & \textbf{0.779} & 0.728 & \textbf{0.621} & \textbf{0.721 [0.68, 0.75]} & \textbf{0.377 [0.34, 0.42]} & $3.72\,\text{ms}$ \\
+CAG-DBN ($+\mathbf{R}_t$) & 0.767 & 0.785 & 0.731 & 0.649 & 0.733 [0.69, 0.77] & 0.360 [0.33, 0.40] & $3.81\,\text{ms}$ \\
+\midrule
+\emph{B7: GBDT (ML)} & \emph{0.832} & \emph{0.849} & \emph{0.757} & \emph{0.685} & \emph{0.781 [0.75, 0.81]} & \emph{0.285 [0.25, 0.32]} & $0.015\,\text{ms}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Three key findings emerge from Tables~\ref{tab:med_full} and~\ref{tab:per_class}:
+\begin{enumerate}
+    \item \emph{Temporal Belief Filtering and Missing-Lab Tracking (Supporting H1):} Evaluated over the exact same 15-node intra-slice DAG $B_0$ and identical Dirichlet-MAP CPTs $\Theta_0$, CAG-DBN (Default MAR) outperforms single-slice Static BN (\texttt{B4}) across every probabilistic and classification metric: Brier score drops from $0.445 \to 0.377$ (entity-cluster mean difference $-0.050$, 95\% CI $[-0.071, -0.028]$, $p_t = 1.2\times 10^{-5}, p_w = 8.0\times 10^{-5}$), ECE drops by more than half from $0.105 \to 0.046$ (reaching $0.025$ under Val-Opt $\gamma_{\max}=0.65$), NLL drops from $0.836 \to 0.696$, and Macro-F1 rises by $+8.0\,\text{pp}$ ($0.641 \to 0.721$; Accuracy $0.701 \to 0.742$) at a total symbolic latency of $3.72\,\text{ms/step}$. Table~\ref{tab:per_class} pinpoints the clinical source of this gain: on \texttt{Severe\_Organ\_Hemorrhage}---where liver transaminases (\texttt{AST/ALT}) are selectively un-ordered on $62.8\%$ of cohort days---Static BN forgets prior hepatic elevation on unmeasured follow-up days ($\text{F1} = 0.326$, recall $20.6\%$), whereas CAG-DBN's exact MAR marginalization + Markov carry-over lifts \texttt{Organ\_Hem} F1 by $+29.5\,\text{pp}$ to $0.621$ (recall $51.5\%$). Augmenting the likelihood with Rubin selection factors $+\mathbf{R}_t$ (Eq.~\ref{eq:rubin}) further lifts Accuracy to $0.751$, Macro-F1 to $0.733$, Brier to $0.360$, and \texttt{Organ\_Hem} F1 to $0.649$ ($+32.3\,\text{pp}$ over \texttt{B4}), demonstrating both that test-ordering carries genuine MNAR signal retrospectively and that MAR + Markov carry-over already secures $>90\%$ of the F1 gain without exposing prospective deployment to clinician-ordering shortcuts~\cite{agniel2018biases}.
+    \item \emph{Exact Bayesian Explaining Away vs.\ Validation-Tuned Fuzzy Propagation:} Even after grid-tuning \texttt{B5\_CAGFuzzy} on Validation 2024 ($\tau_{\mathrm{act}}=0.68, \text{sharpness}=4.0, \lambda=0.35$), heuristic fuzzy propagation achieves only $0.396$ Macro-F1 and $0.689$ Brier ($p_t, p_w < 0.0001$ vs.\ CAG-DBN) because fuzzy $t$-norms cannot suppress \texttt{Plasma\_Leakage\_Shock} when resorption phase and prior resuscitation activate \texttt{Fluid\_Overload}.
+    \item \emph{Non-Circular Gold Guideline Retrieval vs.\ B4 and Outcome-Level B8 (Partially Supporting H3):} Under strictly verdict-independent gold relevance (Eq.~\ref{eq:gold_rel}), CAG-DBN achieves \texttt{Gold@1} $= 0.738$ ($905/1,227$ days) and \texttt{Rec@3} $= 0.895$, significantly outperforming Static BN \texttt{B4} (\texttt{Gold@1} $= 0.694$, $852/1,227$ days, $p_t = 0.0031, p_w = 0.0035$), \texttt{B5} ($0.413$), \texttt{B2} ($0.358$), and \texttt{B3} ($0.328$). Comparing \texttt{Gold@1} against verification-aware \texttt{Ver@1} directly audits Rank-1 false \texttt{Contradict} tags on true gold documents: false Rank-1 contradictions drop from $11/1,227$ days on \texttt{B4} ($0.694 \to 0.685$, $-0.9\,\text{pp}$) to just $1/1,227$ day on CAG-DBN ($0.738 \to 0.737$, $-0.1\,\text{pp}$). Comparing against \texttt{B8} (\texttt{GBDT-PredRAG}) exposes an informative trade-off: because un-discretized \texttt{B7} achieves higher coarse 4-class accuracy ($0.804$ vs.\ $0.742$) and maps \texttt{Severe\_Organ\_Hemorrhage} first to the Train-majority root (\texttt{Severe\_Liver\_Injury}), \texttt{B8} attains higher overall \texttt{Gold@1} ($0.779$) and \texttt{Rec@3} ($0.940$). However, within the multi-etiology \texttt{Severe\_Organ\_Hemorrhage} class ($204$ days), CAG-DBN outperforms \texttt{B8} (\texttt{Gold@1} $0.485$ vs.\ $0.466$) because 4-class outcome probabilities cannot distinguish hepatic from hemorrhagic sub-mechanisms---leaving \texttt{B8} at $0.000$ Rank-1 precision across severe hemorrhagic days (vs.\ $0.185$ for CAG-DBN) and unable to generate V-collider \texttt{Contradict} safety tags.
+\end{enumerate}
+
+\subsection{Retrieval Mechanism Ablation and Clinical Error Asymmetry}
+\label{sec:res_ret_conf}
+
+Because our Step-6 retrieval architecture improves both Static BN (\texttt{B4}) and CAG-DBN, Table~\ref{tab:ret_ablation} decomposes the four retrieval and verification mechanisms step-by-step (\texttt{S0} $\to$ \texttt{S3}), reporting verdict-independent \texttt{Gold@1} alongside verification-aware \texttt{Ver@1} both overall and on multi-etiology \texttt{Organ\_Hem}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Four-stage ablation of Step-6 retrieval and verification mechanisms across single-slice B4 (Static BN) vs.\ temporal CAG-DBN on Test 2025 ($1,227$ patient-days), separating verdict-independent \texttt{Gold@1} from verification-aware \texttt{Ver@1} (\texttt{OH} = \texttt{Severe\_Organ\_Hemorrhage}, $204$ days).}
+\label{tab:ret_ablation}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{lcccccccc}
+\toprule
+\multirow{2}{*}{\textbf{Retrieval / Verifier Stage}} & \multicolumn{4}{c}{\textbf{B4: Static BN GraphRAG}} & \multicolumn{4}{c}{\textbf{Proposed CAG-DBN (Temporal)}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-9}
+ & \textbf{Gold@1} & \textbf{OH-G1} & \textbf{Ver@1} & \textbf{OH-V1} & \textbf{Gold@1} & \textbf{OH-G1} & \textbf{Ver@1} & \textbf{OH-V1} \\
+\midrule
+S0: Uncoupled + Rigid & 0.537 & 0.539 & 0.460 & 0.333 & 0.630 & 0.721 & 0.533 & 0.436 \\
+S1: $+$ Outcome-Coupled & 0.597 & 0.392 & 0.523 & 0.265 & 0.667 & 0.544 & 0.578 & 0.338 \\
+S2: $+$ MAP-Div.\ (Rigid) & 0.694 & 0.181 & 0.646 & 0.103 & \textbf{0.738} & \textbf{0.485} & 0.667 & 0.284 \\
+\textbf{S3: $+$ Dom.-Gated (Full)} & 0.694 & 0.181 & 0.685 & 0.172 & \textbf{0.738} & \textbf{0.485} & \textbf{0.737} & \textbf{0.485} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:ret_ablation} confirms two methodological properties: (i) temporal Bayesian belief filtering outperforms Static BN on verdict-independent \texttt{Gold@1} at \emph{every single stage} (\texttt{S0}: $0.630$ vs.\ $0.537$; \texttt{S1}: $0.667$ vs.\ $0.597$; \texttt{S2/S3}: $0.738$ vs.\ $0.694$), proving that CAG-DBN's retrieval advantage is driven genuinely by superior latent root tracking (especially $+30.4\,\text{pp}$ on \texttt{OH-G1} at \texttt{S2/S3}, $0.485$ vs.\ $0.181$) rather than retrieval engineering alone; and (ii) transitioning from \texttt{S2} (rigid confounder contradiction) to \texttt{S3} (dominance-gated verification, Eq.~\ref{eq:verify_rule}) leaves \texttt{Gold@1} completely unchanged ($0.694$ and $0.738$, demonstrating zero circularity) while lifting \texttt{Ver@1} by $+7.0\,\text{pp}$ on CAG-DBN ($0.667 \to 0.737$; \texttt{OH-V1} $0.284 \to 0.485$) by preventing chronic liver comorbidity from falsely contradicting acute severe hepatitis guidelines when $P_t(S_3) \ge 0.45$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Complete $4\times 4$ clinical confusion matrix of Proposed CAG-DBN (Default MAR) on Test 2025 ($1,227$ patient-days; rows: chart-derived reference clinical state; columns: predicted MAP state).}
+\label{tab:conf_mat}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Reference $\backslash$ Predicted} & \textbf{Stable\_Rec.} & \textbf{Shock\_Act.} & \textbf{Fluid\_Over.} & \textbf{Organ\_Hem.} & \textbf{Row Total (Recall)} \\
+\midrule
+\texttt{Stable\_Recovery} & \textbf{293} & 77 & 14 & 19 & 403 ($72.7\%$) \\
+\texttt{Shock\_Active} & 49 & \textbf{387} & \textbf{3} ($0.7\%$) & 3 & 442 ($87.6\%$) \\
+\texttt{Fluid\_Overload\_State} & \textbf{3} ($1.7\%$) & 42 & \textbf{126} & 7 & 178 ($70.8\%$) \\
+\texttt{Severe\_Organ\_Hemorrhage} & 28 & 46 & 25 & \textbf{105} & 204 ($51.5\%$) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Why is raw 4-class accuracy $74.2\%$ ($80.4\%$ even for un-discretized \texttt{B7 GBDT}) rather than $>95\%$, and are the remaining errors clinically safe? Table~\ref{tab:conf_mat} answers both questions by inspecting clinical error asymmetry across all $1,227$ Test-2025 days:
+\begin{itemize}
+    \item \emph{High Complication Sensitivity ($90.3\%$) and Conservative Post-Crisis Decay:} Across all $824$ acute complication days ($442 + 178 + 204$), CAG-DBN detects an active complication on $744$ days ($90.3\%$ binary complication sensitivity), missing only $3/178$ ($1.7\%$) of \texttt{Fluid\_Overload\_State} days as \texttt{Stable\_Recovery}. Conversely, $110/403$ ($27.3\%$) of \texttt{Stable\_Recovery} days carry residual complication alerts on the first day immediately following shock or diuretic cessation due to Markov belief persistence---a clinically conservative alert lag rather than missed deterioration.
+    \item \emph{Near-Zero Hazardous Shock-to-Overload Confusion ($0.68\%$):} The deadliest clinical error in dengue management is misdiagnosing active hypovolemic shock as fluid overload (withholding life-saving fluid resuscitation) or vice versa. CAG-DBN misclassifies \texttt{Shock\_Active} as \texttt{Fluid\_Overload\_State} on only $3/442$ days ($0.68\%$). The reverse error---$42/178$ ($23.6\%$) of \texttt{Fluid\_Overload\_State} days predicted as \texttt{Shock\_Active}---clusters on Day 6--7 transition steps before hematocrit drops below sex/age baseline, and is heavily flagged for clinician review by Step~7 ($34.7\%$ disagreement flag rate on transition days).
+    \item \emph{Multi-Syndrome Clinical Overlap:} Because severe dengue patients frequently suffer concurrent shock, pleural effusion, and hepatic/hemorrhagic injury while $Y_t$ is evaluated as a single mutually exclusive 4-class label under acuity hierarchy $S_1^* \succ S_2^* \succ (S_3^* \lor S_4^*)$, $71/204$ ($34.8\%$) of \texttt{Severe\_Organ\_Hemorrhage} days are assigned to co-occurring \texttt{Shock\_Active} ($46$) or \texttt{Fluid\_Overload\_State} ($25$), while CAG-DBN's diversified Slots 2--3 still surface the secondary organ/hemorrhage guideline (\texttt{Rec@3} $= 0.895$).
+\end{itemize}
+
+\subsection{Live \texorpdfstring{\texttt{Llama-3.1-8B}}{Llama-3.1-8B} End-to-End Evaluation and Qualitative Error Analysis (\texorpdfstring{$N=60$}{N=60})}
+\label{sec:res_llm}
+
+Table~\ref{tab:live_llm} evaluates six end-to-end pipelines executing live greedy decoding ($T=0$) on local \texttt{Llama-3.1-8B} across 60 stratified 2025 clinical cases ($15$ per reference class), comparing prompt-only (\texttt{B1}), flat vector RAG (\texttt{B2}), agentic Think-on-Graph traversal over $G_0$ (\texttt{B6}), single-slice Bayesian GraphRAG (\texttt{B4}), outcome-level GBDT-PredRAG (\texttt{B8}), and CAG-DBN.
+
+\begin{table}[!htbp]
+\centering
+\caption{Live \texttt{Llama-3.1-8B} ($T=0$, \texttt{num\_ctx}=2048) evaluation on $N=60$ stratified 2025 clinical cases ($15$/class). \texttt{E2E-Proxy\%} is an automated diagnosis + gold-retrieval + zero-hallucination proxy (Eq.~\ref{eq:e2e_proxy}; $^\dagger$exact two-sided McNemar $p<0.0001$ vs.\ B2; $p=0.065$ vs.\ B4; $p=0.359$ vs.\ B8). $^*$B1 retrieves no docs; $^\diamond$bounded by B6's $25.0\%$ state accuracy.}
+\label{tab:live_llm}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{lccccccccc}
+\toprule
+\textbf{Live \texttt{Llama-3.1-8B}} & \textbf{Acc}$\uparrow$ & \textbf{F1}$\uparrow$ & \textbf{Brier}$\downarrow$ & \textbf{ECE}$\downarrow$ & \textbf{Gold@1}$\uparrow$ & \textbf{Rec@3}$\uparrow$ & \textbf{Fidel.}$\uparrow$ & \textbf{Hall.\%}$\downarrow$ & \textbf{E2E-Proxy [CI]}$\uparrow$ \\
+\midrule
+B1: LLM-Only & 0.383 & 0.264 & 0.850 & 0.297 & 0.000 & 0.000 & 1.000$^*$ & 0.0$^*$ & 0.0$^*$ \\
+B2: Std.\ RAG & 0.400 & 0.269 & 0.930 & 0.375 & 0.183 & 0.550 & 0.968 & 11.7 & 23.3 [13, 33] \\
+B6: ToG ($G_0$) & 0.250 & 0.100 & 1.361 & 0.668 & 0.217 & 0.717 & 0.962 & 21.7 & $\le\!25.0^\diamond$ \\
+B4: Static BN & 0.633 & 0.613 & 0.512 & 0.182 & 0.617 & 0.833 & \textbf{1.000} & \textbf{0.0} & 61.7 [48, 73] \\
+B8: GBDT-RAG & \textbf{0.817} & \textbf{0.812} & \textbf{0.311} & \textbf{0.069} & \textbf{0.800} & \textbf{0.917} & 0.951 & 20.0 & 65.0 [53, 77] \\
+\midrule
+\textbf{CAG-DBN (Ours)} & 0.750 & 0.757 & 0.401 & 0.187 & 0.700 & 0.867 & 0.999 & 1.7 & \textbf{73.3 [62, 85]}$^\dagger$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{enumerate}
+    \item \emph{Why Prompting an LLM with the Causal Graph (\texttt{B6 ToG}) Fails:} Giving \texttt{Llama-3.1-8B} the exact 15-node causal DAG $G_0$ in \texttt{B6} lifts raw Top-3 guideline recall over flat \texttt{B2} ($0.717$ vs.\ $0.550$), yet without external Bayesian computation the LLM cannot perform V-collider explaining away---collapsing to $25.0\%$ state accuracy, $\text{ECE}=0.668$, $\text{NLL}=12.925$, and $21.7\%$ hallucination at $13.1\,\text{s/case}$ ($6.2\times$ slower than CAG-DBN's $2.1\,\text{s/case}$ single-pass verbalization).
+    \item \emph{Statistical Comparison on \texttt{E2E-Proxy\%} Against B2, B4, and B8:} Decoupling quantitative inference from the LLM lifts \texttt{E2E-Proxy\%} from $23.3\%$ ($14/60$) on \texttt{B2} to $61.7\%$ ($37/60$) on \texttt{B4}, $65.0\%$ ($39/60$) on \texttt{B8}, and the highest observed score of $73.3\%$ ($44/60$, 95\% bootstrap CI $[61.7\%, 85.0\%]$) on CAG-DBN. Paired exact two-sided McNemar testing confirms a highly significant $+50.0\,\text{pp}$ gain over \texttt{B2} ($p < 0.0001$). Against \texttt{B4} ($+11.6\,\text{pp}$, discordant pairs $n_{10}=9$ CAG-only wins vs.\ $n_{01}=2$ B4-only wins, exact McNemar $p = 0.065$) and \texttt{B8} ($+8.3\,\text{pp}$, discordant pairs $n_{10}=12$ CAG-only wins vs.\ $n_{01}=7$ B8-only wins, exact McNemar $p = 0.359$), the $N=60$ sample is underpowered to establish significance at $\alpha = 0.05$.
+    \item \emph{Divergent Failure Modes Between Outcome-Level \texttt{B8} and Causal-Trace CAG-DBN:} Inspecting the $N=60$ transcripts reveals why \texttt{B8} loses $10$ valid cases despite having higher 4-class accuracy ($0.817$ vs.\ $0.750$) and \texttt{Gold@1} ($0.800$ vs.\ $0.700$). Because \texttt{B8} passes only 4-class outcome probabilities $p_{\mathrm{ML}}(Y_t \mid X_t)$ and guideline snippets without causal paths or LOO attributions, \texttt{Llama-3.1-8B} fabricates ungrounded feature-attribution numbers on $20.0\%$ ($12/60$) of \texttt{B8} cases. For example, on case \texttt{PT\_63a62db48a} ($t=6$, true \texttt{Fluid\_Overload\_State}, where \texttt{B8} correctly predicts $p_{\mathrm{ML}}(\texttt{Fluid\_Overload\_State})=0.521$), \texttt{Llama-3.1-8B} hallucinates: \emph{``The primary driver is Hemoconcentration\_HCT being Normal\_Or\_Drop (attributed 0.35 probability) and Thrombocytopenia\_PLT being Severe (attributed 0.25 probability)''}---inventing \texttt{0.35} and \texttt{0.25} out of thin air. By supplying exact pre-computed LOO log-odds $\Delta_{\mathrm{attr}}$ and path posteriors in $\mathcal{T}_t$, CAG-DBN achieves $0.999$ Trace Fidelity and cuts hallucination to $1.7\%$ ($1/60$).
+\end{enumerate}
+
+\subsection{Orthogonal Decomposition of Step 3: Markov, Tempering, and KL Bounding}
+\label{sec:res_ablation}
+
+A central methodological question is whether KL-bounded filtering is needed when validation tuning on clean hospital data selects $(\gamma_{\max}=0.65, \varepsilon_{\max}=\infty)$. Table~\ref{tab:ablation} and Figure~\ref{fig:calib_traj}a resolve this question by evaluating an 8-way factorial ablation across both the clean Test-2025 cohort ($1,227$ days) and a \emph{transient 1-day 3-channel artifact spike} benchmark (flipping three observation channels to contradictory extremes on each multi-day patient's midpoint step across $258$ patients), tracking clean clipping rate (\texttt{Clip\%}: steps where $\gamma_t^* < \gamma_{\max}$) and acute complication onset sensitivity (\texttt{Acute\%}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Orthogonal Step-3 ablation separating Markov transitions, power-likelihood tempering ($\gamma_{\max}$), and KL trust-region bounding ($\varepsilon_{\max}$) across clean Test-2025 trajectories vs.\ transient 1-day 3-channel artifact spikes.}
+\label{tab:ablation}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{lccccccccc}
+\toprule
+\multirow{2}{*}{\textbf{Variant ($\gamma_{\max}, \varepsilon_{\max}$)}} & \multicolumn{5}{c}{\textbf{Clean 2025 Test Cohort ($1,227$ days)}} & \multicolumn{4}{c}{\textbf{1-Day Artifact Spike ($258$ pts)}} \\
+\cmidrule(lr){2-6} \cmidrule(lr){7-10}
+ & \textbf{Mac-F1} & \textbf{Brier} & \textbf{ECE} & \textbf{Clip\%} & \textbf{Acute\%} & \textbf{Sp.\ Brier} & \textbf{Sp.\ NLL} & \textbf{Flip\%} & \textbf{$D_{\mathrm{KL}}$} \\
+\midrule
+Static BN ($\gamma\!=\!1$) & 0.641 & 0.445 & 0.105 & 0.0\% & \textbf{85.3\%} & 1.289 & 2.951 & 50.0\% & 1.199 \\
+Unbounded ($1.00, \infty$) & \textbf{0.723} & 0.384 & 0.060 & 0.0\% & \textbf{85.3\%} & 1.067 & 2.323 & 46.9\% & 1.271 \\
+Temper.\ ($0.85, \infty$) & \textbf{0.723} & 0.376 & 0.045 & 0.0\% & 84.9\% & 1.025 & 2.145 & 47.3\% & 1.016 \\
+Default ($0.85, 1.50$) & 0.721 & 0.377 & 0.046 & 1.9\% & 84.6\% & 0.999 & 2.037 & 48.4\% & 0.884 \\
+\textbf{Val-Opt ($0.65, \infty$)} & 0.722 & \textbf{0.370} & \textbf{0.025} & 0.0\% & 82.4\% & 0.957 & 1.872 & 48.4\% & 0.684 \\
+KL-Only ($1.00, 0.50$) & 0.704 & 0.379 & 0.048 & 28.7\% & 81.0\% & 0.836 & 1.595 & 36.4\% & 0.427 \\
+\textbf{Tight-KL ($0.85, 0.50$)} & 0.708 & 0.377 & 0.033 & 20.7\% & 81.0\% & 0.833 & 1.561 & 37.2\% & 0.405 \\
+Over-Tight ($0.85, 0.20$) & 0.687 & 0.383 & 0.035 & 62.8\% & 80.6\% & \textbf{0.755} & \textbf{1.349} & \textbf{34.1\%} & \textbf{0.191} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:ablation} confirms H2 by demonstrating a clean three-way functional separation:
+\begin{enumerate}
+    \item \emph{Markov Transitions Govern Longitudinal Classification:} Adding first-order Markov transitions alone (\texttt{Static BN} $\to$ \texttt{Unbounded 2T-DBN}) produces the entire $+8.2\,\text{pp}$ Macro-F1 leap ($0.641 \to 0.723$) and cuts clean Brier from $0.445 \to 0.384$.
+    \item \emph{Global Power-Likelihood Tempering ($\gamma_{\max}$) Governs Clean Calibration:} Lowering $\gamma_{\max}$ ($1.00 \to 0.85 \to 0.65$ with $\varepsilon_{\max}=\infty$) leaves Macro-F1 unchanged ($0.723 \to 0.722$) while monotonically cutting clean ECE from $0.060 \to 0.045 \to 0.025$ and clean Brier to $0.370$. Because physician-curated retrospective CRFs rarely exhibit simultaneous 3-channel transcription glitches, clean Validation-2024 tuning naturally selects $(\gamma_{\max}=0.65, \varepsilon_{\max}=\infty)$.
+    \item \emph{KL Trust-Region Bounding ($\varepsilon_{\max}$) Acts Strictly as a Tail-Spike Circuit Breaker with a Transition-Inertia Trade-Off:} At our untuned default ($\varepsilon_{\max}=1.50\,\text{nats}$), the KL cap remains inactive on $98.1\%$ of clean days ($\text{Clip\%}=1.9\%$), preserving clean Macro-F1 ($0.721$) and acute onset recall ($84.6\%$ vs.\ $85.3\%$) while shaving extreme tail jumps ($\max D_{\mathrm{KL}}: 3.59 \to 1.50$). Under 3-channel artifact spikes, tightening $\varepsilon_{\max} = 0.50$ cuts Spike Brier from $1.067 \to 0.833$ and spurious label flips from $46.9\% \to 37.2\%$ (\texttt{Tight-KL}; and to $0.836$ Spike Brier / $36.4\%$ flips on \texttt{KL-Only}), whereas pure tempering \texttt{Val-Opt} still suffers $48.4\%$ spike flips. However, $\varepsilon_{\max}=0.50$ clips $20.7\%\text{--}28.7\%$ of clean transitions, introducing \emph{transition inertia} on abrupt low-prior organ/hemorrhage onsets (\texttt{Acute\%} $85.3\% \to 81.0\%$, clean Macro-F1 $0.723 \to 0.708$; $\varepsilon_{\max}=0.20$ clips $62.8\%$ of steps and degrades clean Macro-F1 to $0.687$). Thus $\varepsilon_{\max} \approx 1.50$ provides non-intrusive tail safety for curated hospital charts, while $\varepsilon_{\max} \approx 0.50$ is tailored to noisy continuous bedside or industrial telemetry.
+\end{enumerate}
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[scale=1.0]
+% ---- Left Panel (a): Reliability Diagram ----
+\begin{scope}[xshift=0cm]
+    \draw[gray!30, very thin] (0,0) grid[step=0.8] (5.6,4.0);
+    \draw[-{Stealth}, thick] (0,0) -- (5.8,0) node[midway, below=14pt, font=\footnotesize\bfseries] {Mean Predicted Confidence};
+    \draw[-{Stealth}, thick] (0,0) -- (0,4.25) node[midway, above=16pt, rotate=90, font=\footnotesize\bfseries] {Empirical Accuracy};
+    \node[font=\footnotesize\bfseries] at (2.8,4.45) {(a) Reliability Diagram (2025 Held-Out Cohort)};
+
+    \foreach \c/\xt in {0.2/0.0, 0.4/1.4, 0.6/2.8, 0.8/4.2, 1.0/5.6} {
+        \draw (\xt,0) -- (\xt,-0.08) node[below, font=\scriptsize] {\c};
+    }
+    \foreach \a/\yt in {0.0/0.0, 0.2/0.8, 0.4/1.6, 0.6/2.4, 0.8/3.2, 1.0/4.0} {
+        \draw (0,\yt) -- (-0.08,\yt) node[left, font=\scriptsize] {\a};
+    }
+
+    \draw[dashed, black!60, thick] (0,0.8) -- (5.6,4.0);
+
+    \draw[red!75!black, thick, dashed] (2.80,0.80) -- (3.50,1.56) -- (5.25,2.00);
+    \foreach \px/\py in {2.80/0.80, 3.50/1.56, 5.25/2.00} \node[red!75!black, font=\scriptsize] at (\px,\py) {$\times$};
+
+    \draw[orange!85!black, thick, dotted] (0.59,2.59) -- (1.07,1.46) -- (1.72,1.56) -- (2.43,1.54) -- (3.09,2.18) -- (3.70,2.55) -- (4.42,1.50);
+    \foreach \px/\py in {0.59/2.59, 1.07/1.46, 1.72/1.56, 2.43/1.54, 3.09/2.18, 3.70/2.55, 4.42/1.50} \fill[orange!85!black] (\px,\py) circle (1.5pt);
+
+    \draw[blue!75!black, thick, dashdotted] (1.22,0.74) -- (1.78,2.10) -- (2.47,1.81) -- (3.29,3.19) -- (3.76,2.99) -- (4.58,2.85) -- (5.22,3.15);
+    \foreach \px/\py in {1.22/0.74, 1.78/2.10, 2.47/1.81, 3.29/3.19, 3.76/2.99, 4.58/2.85, 5.22/3.15} \fill[blue!75!black] (\px-1.4pt,\py-1.4pt) rectangle (\px+1.4pt,\py+1.4pt);
+
+    \draw[teal!70!black, very thick] (1.19,1.68) -- (1.77,1.77) -- (2.42,2.04) -- (3.13,2.77) -- (3.84,2.88) -- (4.63,3.11) -- (5.18,3.60);
+    \foreach \px/\py in {1.19/1.68, 1.77/1.77, 2.42/2.04, 3.13/2.77, 3.84/2.88, 4.63/3.11, 5.18/3.60} \fill[teal!70!black] (\px,\py) circle (1.9pt);
+
+    \node[draw=black!30, fill=white, fill opacity=0.92, text opacity=1, anchor=north west, font=\scriptsize, inner sep=2.5pt, align=left] at (0.12,3.95) {
+        \textcolor{black!60}{-- --} Perfect ($y=x$)\\
+        \textcolor{teal!70!black}{\rule{7pt}{1.5pt}} \textbf{CAG-DBN (ECE=0.046)}\\
+        \textcolor{blue!75!black}{$-\cdot-$} B4: Static BN (0.105)\\
+        \textcolor{orange!85!black}{$\cdots$} B5: CAG-Fuzzy (0.095)\\
+        \textcolor{red!75!black}{-- $\times$ --} B2: Std RAG LLM (0.375)
+    };
+\end{scope}
+
+% ---- Right Panel (b): Verified 9-Observation Trajectory PT_2571cc35f2 ----
+\begin{scope}[xshift=7.8cm]
+    \fill[red!8] (0,0) rectangle (1.05,4.0);
+    \fill[blue!6] (1.05,0) rectangle (4.55,4.0);
+    \fill[teal!8] (4.55,0) rectangle (5.6,4.0);
+    \draw[gray!30, very thin] (0,0) grid[xstep=0.70, ystep=0.8] (5.6,4.0);
+    \draw[-{Stealth}, thick] (0,0) -- (5.8,0) node[midway, below=14pt, font=\footnotesize\bfseries] {Observed Illness Day $t$};
+    \draw[-{Stealth}, thick] (0,0) -- (0,4.25) node[midway, above=16pt, rotate=90, font=\footnotesize\bfseries] {Posterior Belief $P_t(\cdot\mid C_{1:t})$};
+    \node[font=\footnotesize\bfseries] at (2.8,4.45) {(b) Longitudinal Belief Trajectory (\texttt{PT\_2571cc35f2})};
+
+    \foreach \t/\xt in {6/0.0, 7/0.70, 8/1.40, 9/2.10, 10/2.80, 11/3.50, 13/4.20, 15/4.90, 17/5.60} {
+        \draw (\xt,0) -- (\xt,-0.08) node[below, font=\scriptsize] {\t};
+    }
+    \foreach \a/\yt in {0.0/0.0, 0.2/0.8, 0.4/1.6, 0.6/2.4, 0.8/3.2, 1.0/4.0} {
+        \draw (0,\yt) -- (-0.08,\yt) node[left, font=\scriptsize] {\a};
+    }
+
+    \draw[dotted, black!65, thick] (0,0.60) -- (5.6,0.60);
+    \node[font=\tiny, text=black!75, anchor=south west] at (0.04,0.60) {$\tau_{\mathrm{act}}=0.15$};
+    \node[font=\tiny, text=red!65!black] at (0.52,3.82) {Shock};
+    \node[font=\tiny, text=blue!70!black] at (2.80,3.82) {Fluid Overload (Resorption)};
+    \node[font=\tiny, text=teal!65!black] at (5.08,3.82) {Recov.};
+
+    \draw[red!75!black, very thick] (0.0,3.93) -- (0.70,3.81) -- (1.40,0.14) -- (2.10,0.00) -- (2.80,0.00) -- (3.50,0.00) -- (4.20,0.00) -- (4.90,0.00) -- (5.60,0.00);
+    \foreach \px/\py in {0.0/3.93, 0.70/3.81, 1.40/0.14, 2.10/0.00, 2.80/0.00, 3.50/0.00, 4.20/0.00, 4.90/0.00, 5.60/0.00} \fill[red!75!black] (\px,\py) circle (1.8pt);
+
+    \draw[blue!75!black, very thick] (0.0,0.20) -- (0.70,1.45) -- (1.40,3.17) -- (2.10,3.63) -- (2.80,3.73) -- (3.50,3.75) -- (4.20,3.67) -- (4.90,1.86) -- (5.60,0.20);
+    \foreach \px/\py in {0.0/0.20, 0.70/1.45, 1.40/3.17, 2.10/3.63, 2.80/3.73, 3.50/3.75, 4.20/3.67, 4.90/1.86, 5.60/0.20} \fill[blue!75!black] (\px-1.4pt,\py-1.4pt) rectangle (\px+1.4pt,\py+1.4pt);
+
+    \draw[teal!70!black, very thick, dashed] (0.0,0.06) -- (0.70,0.15) -- (1.40,0.75) -- (2.10,0.38) -- (2.80,0.28) -- (3.50,0.25) -- (4.20,0.34) -- (4.90,2.14) -- (5.60,3.78);
+    \foreach \px/\py in {0.0/0.06, 0.70/0.15, 1.40/0.75, 2.10/0.38, 2.80/0.28, 3.50/0.25, 4.20/0.34, 4.90/2.14, 5.60/3.78} \fill[teal!70!black] (\px,\py) circle (1.7pt);
+
+    \node[font=\tiny\bfseries, align=center, fill=white, fill opacity=0.90, text opacity=1, inner sep=1.5pt] (ea) at (2.55,1.40) {V-Collider Reversal\\(Shock $0.95\!\to\!0.04$)};
+    \draw[-{Stealth}, thin] (ea.west) -- (1.46,1.65);
+
+    \node[draw=black!30, fill=white, fill opacity=0.92, text opacity=1, anchor=north east, font=\tiny, inner sep=2.2pt, align=left] at (4.48,2.95) {
+        \textcolor{red!75!black}{\rule{6pt}{1.4pt}} Plasma Leakage Shock\\
+        \textcolor{blue!75!black}{\rule{6pt}{1.4pt}} Fluid Overload\\
+        \textcolor{teal!70!black}{-- --} Stable Recovery
+    };
+\end{scope}
+\end{tikzpicture}%
+}
+\caption{(a) Empirical reliability diagram on Test 2025 ($1,227$ days). (b) Longitudinal posterior trajectory of real patient \texttt{PT\_2571cc35f2} ($9/9$ clinician ground-truth match; full tabular trace in Table~\ref{tab:case_study}).}
+\label{fig:calib_traj}
+\end{figure}
+
+\subsection{Perturbation Stability, Selective Disagreement Triage, Portability, and Case Study}
+\label{sec:disagree}
+
+\subsubsection{Irrelevant Metadata Invariance and Continuous Gaussian Sensor Noise}
+Table~\ref{tab:perturbation} evaluates structural reasoning stability under both irrelevant metadata perturbations (Axis 3a: injecting unlinked administrative attributes into $C_t$) and continuous zero-mean Gaussian measurement noise $\mathcal{N}(0, (\sigma_{\mathrm{noise}}\sigma_{\mathrm{train}})^2)$ added directly to raw continuous laboratory and vital-sign streams (\texttt{HCT}, \texttt{PLT}, pulse pressure, heart rate, \texttt{AST/ALT}) prior to discretization across 5 Monte Carlo trials on Test 2025 (Axis 3b). Because CAG-DBN restricts belief updates strictly to topological parents in $B_0$, irrelevant metadata induces zero drift ($\Delta w = 0.000$, Jaccard $= 1.000$), while $\pm 3\%$ and $\pm 5\%\,\sigma_{\mathrm{train}}$ continuous noise induces only $0.041\text{--}0.042$ mean edge-weight drift and retains $0.963$ Top-$K$ path Jaccard overlap (outperforming \texttt{B5\_CAGFuzzy} at $0.910$ and $0.907$).
+
+\begin{table}[!htbp]
+\centering
+\caption{Reasoning graph stability under irrelevant metadata perturbation (Axis 3a) and continuous Gaussian lab/vital noise $\mathcal{N}(0, (\sigma_{\mathrm{noise}}\sigma_{\mathrm{train}})^2)$ across 5 Monte Carlo trials on Test 2025 (Axis 3b).}
+\label{tab:perturbation}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Perturbation Regime (\texttt{med\_dengue} Test 2025)} & \textbf{Mean $\Delta w_e^t$}$\downarrow$ & \textbf{CAG-DBN Jacc.}$\uparrow$ & \textbf{B5 Fuzzy Jacc.}$\uparrow$ & \textbf{EA Acc.}$\uparrow$ \\
+\midrule
+Axis 3a: Irrelevant Metadata Injection & \textbf{0.000} & \textbf{1.000} & 1.000 & \textbf{100\%} \\
+Axis 3b: Lab/Vital Noise ($\sigma_{\mathrm{noise}}\!=\!0.03\,\sigma_{\mathrm{train}}$) & \textbf{0.041} & \textbf{0.963} & 0.910 & \textbf{100\%} \\
+Axis 3b: Lab/Vital Noise ($\sigma_{\mathrm{noise}}\!=\!0.05\,\sigma_{\mathrm{train}}$) & \textbf{0.042} & \textbf{0.963} & 0.907 & \textbf{100\%} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsubsection{Step-7 Disagreement Audit, Selective Risk-Coverage (AURC), and Two-Tier Resolution}
+Across all $1,227$ Test-2025 patient-days, comparing CAG-DBN ($74.2\%$ full-cohort Acc) against un-discretized \texttt{B7 HistGradientBoosting} ($80.4\%$ full-cohort Acc) yields the exact $2\times 2$ prediction contingency: $814$ days ($66.3\%$) where both models are correct, $173$ days ($14.1\%$) where only GBDT is correct (reflecting continuous margin near discretization cutoffs), $97$ days ($7.9\%$) where only CAG-DBN is correct (reflecting Markov persistence across missing labs and V-collider explaining away), and $143$ days ($11.7\%$) where both err. Step~7 (\texttt{disagreement\_flag}: class mismatch or $D_{\mathrm{JS}} > 0.15$) partitions the cohort into two actionable regimes:
+\begin{itemize}
+    \item \emph{Unflagged Aligned Regime ($74.7\%$ coverage, $916/1,227$ days, mean $D_{\mathrm{JS}}=0.034$):} Selective accuracy on this covered subset reaches $87.6\%$ ($12.4\%$ selective error---reported strictly as selective accuracy at $74.7\%$ coverage, not $100\%$-cohort accuracy).
+    \item \emph{Flagged Disagreement Regime ($25.3\%$ deferred, $311/1,227$ days; firing on $34.7\%$ of phase-transition days vs.\ $22.4\%$ steady days, mean $D_{\mathrm{JS}}=0.195$):} Single-model accuracy drops sharply for \emph{both} paradigms---GBDT falls to $59.5\%$ ($40.5\%$ error, $3.26\times$ its aligned error rate) and CAG-DBN to $35.0\%$. Crucially, however, the two-candidate set $\{\hat{y}_{\mathrm{DBN}}, \hat{y}_{\mathrm{ML}}\}$ captures the true clinical state on $90.7\%$ ($282/311$) of flagged days.
+\end{itemize}
+
+\begin{table}[!htbp]
+\centering
+\caption{Selective prediction Risk-Coverage comparison (selective error \% across coverage tiers and overall AURC\% [95\% entity-cluster bootstrap CI], lower is better) on \texttt{med\_dengue} Test 2025 ($1,227$ patient-days). $^\dagger p<0.0005$ vs.\ DBN Self-Conf; $^\star p=0.017$ at $74.7\%$ operating point vs.\ GBDT Self-Conf.}
+\label{tab:disagree_rc}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{lcccccccc}
+\toprule
+\textbf{Predictor \& Rejection Score} & \textbf{AURC\% [95\% CI]}$\downarrow$ & \textbf{@50\%} & \textbf{@60\%} & \textbf{@70\%} & \textbf{@74.7\%} & \textbf{@80\%} & \textbf{@90\%} & \textbf{@100\%} \\
+\midrule
+CAG-DBN ($1 - p_{\mathrm{DBN}}^{\max}$) & 13.65 [11.32, 16.19] & 14.01 & 15.76 & 18.04 & 18.45 & 19.25 & 22.37 & 25.75 \\
+\textbf{CAG-DBN ($1 - p_{\mathrm{DBN}}^{\max} + D_{\mathrm{JS}}$)} & \textbf{10.90 [8.97, 13.04]}$^\dagger$ & \textbf{9.77} & \textbf{12.36} & \textbf{14.32} & \textbf{15.17} & \textbf{17.41} & \textbf{21.74} & 25.75 \\
+\midrule
+B7 GBDT ($D_{\mathrm{JS}}$ Only) & 10.39 & 11.24 & 12.23 & 13.27 & 14.30 & 15.68 & 17.48 & 19.56 \\
+B7 GBDT ($1 - p_{\mathrm{ML}}^{\max}$) & 8.11 [6.33, 10.17] & 6.35 & 8.29 & 10.48 & 12.34 & 13.24 & 15.76 & 19.56 \\
+\textbf{B7 GBDT ($1 - p_{\mathrm{ML}}^{\max} + D_{\mathrm{JS}}$)} & \textbf{7.56 [5.90, 9.45]} & \textbf{5.86} & \textbf{8.02} & \textbf{9.66} & \textbf{10.26}$^\star$ & \textbf{11.61} & \textbf{15.04} & 19.56 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:disagree_rc} tests H4 against standard single-model confidence rejection ($1 - p^{\max}$). While pure $D_{\mathrm{JS}}$ alone ($\text{AURC}=10.39\%$) does not beat GBDT self-confidence ($\text{AURC}=8.11\%$), combining internal confidence with cross-family causal divergence ($(1 - p^{\max}) + D_{\mathrm{JS}}$) lowers selective error at every coverage tier: cutting CAG-DBN AURC by $-2.75\,\text{pp}$ ($13.65\% \to 10.90\%$, 95\% CI $[-3.62, -1.90]$, $p<0.0005$), cutting GBDT selective error at the $74.7\%$ operating point from $12.34\% \to 10.26\%$ ($89.7\%$ selective accuracy; $\Delta=-2.08\,\text{pp}$, 95\% CI $[-3.36, -0.42]$, $p=0.017$), and lowering full-curve GBDT AURC from $8.11\% \to 7.56\%$ ($p=0.102$). Operationally, flagged steps trigger a two-tier protocol: (i) \emph{Bedside Dual-Hypothesis Triage} surfaces a two-candidate differential card pairing CAG-DBN's verified guidelines with GBDT's continuous-feature alert ($90.7\%$ true-state recall); or (ii) \emph{Automated Linear-Pool Fallback} applies Val-2024 weight $w_{\mathrm{DBN}}=0.30$ ($0.70\,p_{\mathrm{ML}} + 0.30\,p_{\mathrm{DBN}}$), improving $100\%$-coverage Brier from \texttt{B7}'s $0.285 \to 0.276$ ($80.8\%$ Acc).
+
+\subsubsection{Full Six-Baseline Synthetic Schema-Portability Benchmark}
+Table~\ref{tab:cross} reports the complete baseline breakdown on \texttt{pdm\_ncmapss} ($507$ engine cycles, 3-hop 14-node DAG) and \texttt{cyber\_cicids} ($219$ host windows, 15-node kill-chain DAG). Without altering core code, CAG-DBN achieves $100\%$ V-collider explaining-away accuracy (suppressing false turbine-fault alerts during high flight stress and false port-scan/DoS alerts during scheduled administrative testing) and significantly outperforms Val-tuned \texttt{B5\_CAGFuzzy} on Brier calibration in both domains (\texttt{pdm\_ncmapss}: $0.322$ vs.\ $0.493$, $p_t=0.024$; \texttt{cyber\_cicids}: $0.041$ vs.\ $0.115$, $p_t=0.003$, MRR $1.000$ vs.\ $0.973$, $p_t=0.019$), while matching single-slice \texttt{B4} closely ($p_t=0.217$ on \texttt{pdm\_ncmapss}) where synthetic sensor observations are densely observed at every cycle.
+
+\begin{table}[!htbp]
+\centering
+\caption{Complete proof-of-concept schema-portability benchmark across \texttt{pdm\_ncmapss} (14-node 3-hop turbofan DAG, 507 cycles) and \texttt{cyber\_cicids} (15-node SOC kill-chain DAG, 219 windows). Both domains exhibit $\Delta w = 0.000$, Jaccard $= 1.000$, and $100\%$ V-collider explaining-away accuracy on CAG-DBN.}
+\label{tab:cross}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{lcccccccccc}
+\toprule
+\multirow{2}{*}{\textbf{Method}} & \multicolumn{5}{c}{\textbf{\texttt{pdm\_ncmapss} (Synthetic Turbofan, 507 cycles)}} & \multicolumn{5}{c}{\textbf{\texttt{cyber\_cicids} (Synthetic SOC Kill-Chain, 219 windows)}} \\
+\cmidrule(lr){2-6} \cmidrule(lr){7-11}
+ & \textbf{Acc}$\uparrow$ & \textbf{Mac-F1}$\uparrow$ & \textbf{MRR}$\uparrow$ & \textbf{Brier}$\downarrow$ & \textbf{Rec@3}$\uparrow$ & \textbf{Acc}$\uparrow$ & \textbf{Mac-F1}$\uparrow$ & \textbf{MRR}$\uparrow$ & \textbf{Brier}$\downarrow$ & \textbf{Rec@3}$\uparrow$ \\
+\midrule
+B1: Prior / LLM-Only & 0.032 & 0.015 & 0.000 & 0.750 & 0.000 & 0.320 & 0.121 & 0.000 & 0.750 & 0.000 \\
+B2: Standard Vector RAG & 0.032 & 0.015 & 0.000 & 0.750 & 0.495 & 0.320 & 0.121 & 0.000 & 0.750 & 0.648 \\
+B3: Static GraphRAG & 0.426 & 0.149 & 0.447 & 0.692 & 0.444 & 0.320 & 0.121 & 0.395 & 0.830 & 0.680 \\
+B5: CAG-Fuzzy (Val-Tuned) & 0.653 & 0.523 & \textbf{0.819} & 0.493 & 0.716 & 0.936 & 0.936 & 0.973 & 0.115 & \textbf{0.680} \\
+B4: Static BN GraphRAG & \textbf{0.819} & \textbf{0.624} & 0.801 & \textbf{0.307} & \textbf{0.779} & \textbf{0.991} & \textbf{0.992} & \textbf{1.000} & \textbf{0.032} & \textbf{0.680} \\
+\textbf{Proposed CAG-DBN} & 0.805 & 0.615 & 0.805 & 0.322 & 0.777 & 0.973 & 0.978 & \textbf{1.000} & 0.041 & 0.676 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsubsection{Day-by-Day Clinical Case Study (\texorpdfstring{\texttt{PT\_2571cc35f2}}{PT\_2571cc35f2})}
+Table~\ref{tab:case_study} (plotted in Figure~\ref{fig:calib_traj}b) presents the complete 9-observation inpatient trajectory of held-out 2025 patient \texttt{PT\_2571cc35f2} ($9/9$ days matching attending physician \texttt{Rx} ground truth), illustrating how every module of CAG-DBN cooperates clinically:
+\begin{itemize}
+    \item \emph{Day 6 (Collider 4 Explaining Away):} In \texttt{Critical\_D3\_6} with elevated hematocrit ($46.6\%$), respiratory distress, and moderate transaminases ($408\,\text{U/L}$, \texttt{Warning\_400\_999}), admission \texttt{Baseline\_Liver\_Comorbidity=True} partially explains away $O_5$ ($P_t(S_3)=0.387 < 0.45$), keeping adult shock resuscitation primary ($P_t(S_1)=0.983$, \texttt{BYT-3848 Sec.\ 3.2.2/3.3.2}, \texttt{Support}).
+    \item \emph{Day 7 (Dominance-Gated Caution Override):} Entering \texttt{Resorption\_D7plus} with recurrent rising hematocrit (\texttt{High\_Rising}) and shock signs, $P_t(S_1)=0.952 \ge \tau_{\mathrm{dom}}=0.45$ overrides the resorption-phase confounder to keep shock resuscitation \texttt{Support} with an explicit fluid-titration caution note, while inter-slice progression $S_{1,t-1} \to S_{2,t}$ raises $P_t(S_2)$ to $0.362$ ($D_{\mathrm{KL}}=1.401 \le 1.50$).
+    \item \emph{Day 8 (Collider 1 \& 3 Reversal into Fluid Overload):} Under mechanical ventilation and continuous IV Furosemide ($4{,}400\text{--}7{,}400\,\text{mL/day}$ diuresis), hematocrit drops $-6.6\%$ (\texttt{Normal\_Or\_Drop}) while respiratory distress persists. V-collider explaining away collapses \texttt{Plasma\_Leakage\_Shock} ($0.952 \to 0.035 < 0.45$, flipping shock fluid-bolus guidelines to \texttt{Contradict}) and promotes \texttt{Fluid\_Overload} ($0.792 \to 0.938$ across Days 8--11), retrieving the Canonical Fluid Overload Card and Sec.\ 4.2.1/4.3.2 (\texttt{Support}).
+    \item \emph{Days 10--17 (Exact MAR Marginalization and MAP-Recovery Routing):} Although \texttt{AST/ALT} is un-ordered (\texttt{MISSING}) from Day 10 onward, exact MAR marginalization + Markov persistence smoothly tracks overload resolution through extubation (Days 15--17), where $P_t(S_2)$ decays to $0.050 < \tau_{\mathrm{act}}=0.15$ and MAP-recovery routing switches Slot~1 to convalescent/discharge guidance ($P_t(\texttt{Stable\_Recovery})=0.944$).
+\end{itemize}
+
+\begin{table}[!htbp]
+\centering
+\caption{Complete 9-observation longitudinal reasoning trace of held-out 2025 Severe Dengue patient \texttt{PT\_2571cc35f2} ($9/9$ agreement with physician-anchored ground truth; \texttt{MISS} denotes un-ordered assay marginalized under MAR).}
+\label{tab:case_study}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{cllllccccll}
+\toprule
+\textbf{Day} & \textbf{Phase} & \textbf{HCT} & \textbf{Resp} & \textbf{AST} & \textbf{$S_1$} & \textbf{$S_2$} & \textbf{$S_3$} & \textbf{$D_{\mathrm{KL}}$} & \textbf{MAP ($\!=\!y_t^*$, $P_t$)} & \textbf{Rank-1 Unit (Verdict)} \\
+\midrule
+6 & \texttt{D3\_6} & \texttt{Elev} & \texttt{Dist} & \texttt{400+} & \textbf{0.983} & 0.051 & 0.387 & 0.406 & \texttt{Shock} (0.959) & \texttt{Sec 3.2.2} (\texttt{Support}) \\
+7 & \texttt{D7+} & \texttt{High} & \texttt{Dist} & \texttt{<400} & \textbf{0.952} & 0.362 & 0.193 & 1.401 & \texttt{Shock} (0.895) & \texttt{Sec 3.2.2} (\texttt{Supp+Note}) \\
+8 & \texttt{D7+} & \texttt{Drop} & \texttt{Dist} & \texttt{<400} & 0.035 & \textbf{0.792} & 0.037 & 0.604 & \texttt{Overload} (0.767) & \texttt{Card Over.} (\texttt{Support}) \\
+9 & \texttt{D7+} & \texttt{Drop} & \texttt{Dist} & \texttt{<400} & 0.000 & \textbf{0.907} & 0.006 & 0.261 & \texttt{Overload} (0.900) & \texttt{Card Over.} (\texttt{Support}) \\
+10 & \texttt{D7+} & \texttt{Drop} & \texttt{Dist} & \texttt{MISS} & 0.000 & \textbf{0.933} & 0.005 & 0.190 & \texttt{Overload} (0.926) & \texttt{Card Over.} (\texttt{Support}) \\
+11 & \texttt{D7+} & \texttt{Drop} & \texttt{Dist} & \texttt{MISS} & 0.000 & \textbf{0.938} & 0.004 & 0.177 & \texttt{Overload} (0.931) & \texttt{Card Over.} (\texttt{Support}) \\
+13 & \texttt{D7+} & \texttt{Elev} & \texttt{Dist} & \texttt{MISS} & 0.000 & \textbf{0.917} & 0.004 & 0.138 & \texttt{Overload} (0.910) & \texttt{Card Over.} (\texttt{Support}) \\
+15 & \texttt{D7+} & \texttt{Elev} & \texttt{Effus} & \texttt{MISS} & 0.000 & 0.464 & 0.004 & 0.136 & \texttt{Recovery} (0.534) & \texttt{Card Phase} (\texttt{Support}) \\
+17 & \texttt{D7+} & \texttt{Drop} & \texttt{None} & \texttt{MISS} & 0.000 & 0.050 & 0.004 & 0.305 & \texttt{Recovery} (0.944) & \texttt{Card Phase} (\texttt{Support}) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% ============================================================================
+% 6. DISCUSSION, LIMITATIONS, AND ETHICS
+% ============================================================================
+\section{Discussion, Limitations, and Ethics}
+\label{sec:limitations}
+
+\subsection{Synthesis of Hypotheses H1--H4}
+Taken together, our theoretical and empirical results support H1, H2, and H4, and partially support H3 while clarifying the exact trade-off between symbolic causal DBNs and continuous tabular classifiers:
+\begin{itemize}
+    \item \emph{H1 (Supported):} Temporal 2T-DBN filtering with exact MAR marginalization reduces Brier ($0.445 \to 0.377, p<0.0001$), halves ECE ($0.105 \to 0.046$), and lifts lab-sparse \texttt{Organ\_Hem} F1 by $+29.5\,\text{pp}$ ($+32.3\,\text{pp}$ with Rubin $+\mathbf{R}_t$ selection factors) over single-slice Static BN, and by $+32.5\,\text{pp}$ Macro-F1 over Val-tuned fuzzy graphs.
+    \item \emph{H2 (Supported):} Step~3 decomposes cleanly into Markov state tracking ($+8.2\,\text{pp}$ Macro-F1), global power-likelihood calibration ($\gamma_{\max}=0.65 \Rightarrow \text{ECE}=0.025$), and KL tail-spike protection ($\varepsilon_{\max}=0.50 \Rightarrow$ Spike Brier $1.067 \to 0.833$), exposing the transition-inertia trade-off when $\varepsilon_{\max}$ clips clean rapid onsets.
+    \item \emph{H3 (Partially Supported):} CAG-DBN significantly outperforms all prompt, flat-vector, static-graph, fuzzy, agentic-LLM, and single-slice BN baselines (\texttt{B1--B6}) on non-circular \texttt{Gold@1} ($0.738$ vs.\ $0.694$ \texttt{B4}, $p=0.003$; Rank-1 false \texttt{Contradict} days cut from $11$ to $1$). While outcome-level \texttt{B8} (\texttt{GBDT-PredRAG}) achieves higher overall \texttt{Gold@1} ($0.779$) via continuous 4-class accuracy ($0.804$), CAG-DBN outperforms \texttt{B8} on multi-etiology \texttt{Organ\_Hem} ($0.485$ vs.\ $0.466$; hemorrhagic sub-cause $0.185$ vs.\ $0.000$), cuts live \texttt{Llama-3.1-8B} hallucinations from $20.0\%$ to $1.7\%$, and attains the highest observed \texttt{E2E-Proxy\%} ($73.3\%$ vs.\ $65.0\%$ \texttt{B8} [$p=0.359$], $61.7\%$ \texttt{B4} [$p=0.065$], $23.3\%$ \texttt{B2} [$p<0.0001$]).
+    \item \emph{H4 (Supported):} Hybrid confidence+$D_{\mathrm{JS}}$ auditing cuts CAG-DBN AURC by $-2.75\,\text{pp}$ ($p<0.0005$) and GBDT selective error at $74.7\%$ coverage by $-2.08\,\text{pp}$ ($p=0.017$), while capturing $90.7\%$ true-state recall within a binary differential on the $25.3\%$ flagged subset.
+\end{itemize}
+
+\subsection{Limitations, Future Work, and Ethical Governance}
+\begin{enumerate}
+    \item \emph{Discretization Loss and Stronger Multi-Label Root-Level GBDT+SHAP Baselines:} Discretizing continuous trajectories into 3--4 clinical bins enables exact $0.12\,\text{ms}$ closed-form filtering and transparent CPTs, but sacrifices continuous decision-boundary margin compared to \texttt{B7 GBDT} ($74.2\%$ vs.\ $80.4\%$ 4-class Acc). Moreover, \texttt{B8} currently routes retrieval from 4 coarse outcome classes; because our training split provides deterministic reference labels for all four latent roots $(S_1^*, \dots, S_4^*)$, training a multi-label \emph{root-level} GBDT paired with TreeSHAP feature attributions and RAG represents a stronger hybrid baseline. Extending CAG-DBN to hybrid continuous-discrete Gaussian/splines emissions and evaluating root-level GBDT+SHAP+RAG on larger live cohorts ($N \ge 300$) with blinded multi-clinician ratings (beyond our automated \texttt{E2E-Proxy\%}) are high-priority next steps.
+    \item \emph{Value-Dependent MNAR Selection:} Omitting missing likelihood terms is strictly unbiased under MAR, while our optional $P(R_{k,t} \mid \mathrm{Pa}(O_{k,t}), \mathbf{m}_t)$ factor models latent-state-dependent test ordering rather than direct dependence on the unrealized continuous assay value $O_{k,t}^{\mathrm{mis}}$ itself. Modeling value-dependent MNAR without encoding hospital-specific ordering shortcuts remains an open statistical challenge.
+    \item \emph{Chart-Derived Reference Labels and Retrospective Guideline Versioning:} Reference states in \texttt{med\_dengue} are derived deterministically from prospective physician \texttt{Rx} logs and discharge diagnoses rather than independent multi-rater chart re-adjudication (leaving inter-rater Cohen's $\kappa$ on the $5.7\%$ composite discharge-fallback transition days unestimated), and 2026 MOH 3848/QD-BYT units are aligned retrospectively to 2022--2025 hospitalizations.
+    \item \emph{Scope of Non-Clinical Portability:} Real-world empirical evidence in this study is confined to Severe Dengue; \texttt{pdm\_ncmapss} and \texttt{cyber\_cicids} are synthetic simulator testbeds validating software modularity and counterfactual mechanics rather than raw industrial or live enterprise SOC deployment.
+    \item \emph{Ethics and Data Privacy:} Secondary retrospective analysis of the hospital CRF cohort involved zero patient contact or clinical intervention. All direct identifiers (initials, residential address, raw hospital \texttt{SUBJID}, and calendar dates) were stripped in read-only memory via SHA-256 hashing without altering source files, in compliance with institutional retrospective de-identified data governance (\emph{[Institutional Ethics/IRB Exemption Reference withheld for double-blind review]}).
+\end{enumerate}
+
+% ============================================================================
+% 7. CONCLUSION
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented CAG-DBN, a neuro-probabilistic framework that decouples longitudinal causal belief filtering (exact tempered and KL-guarded 2T-DBN inference in $3.72\,\text{ms/step}$) from 3-tier Neo4j Graph+Vector guideline verification and constrained LLM verbalization. Validated across 1,767 hospitalized Severe Dengue patients (7,674 patient-days) paired with 103 official Vietnam MOH 3848/QD-BYT units and two synthetic schema-portability benchmarks, CAG-DBN delivers well-calibrated temporal posteriors ($\text{ECE}=0.025\text{--}0.046$), $+29.5\text{--}32.3\,\text{pp}$ F1 improvement on lab-sparse organ/hemorrhage complications, $73.8\%$ non-circular Rank-1 gold guideline precision with near-zero false contradictions ($1/1,227$ days), principled selective triage with tabular GBDT, and $99.9\%$ trace fidelity ($73.3\%$ automated grounded-validity proxy) on \texttt{Llama-3.1-8B}---demonstrating that longitudinal context should update structured probabilistic belief rather than merely augment prompt text.
+
+% ============================================================================
+% APPENDIX: COMPLETE HYPERPARAMETERS, EDGE LIST, & HARDWARE LATENCY PROFILE
+% ============================================================================
+\section*{Appendix: Complete Reproducibility and Latency Specification}
+\addcontentsline{toc}{section}{Appendix}
+
+\subsection*{A.1 Complete Edge Enumeration of the 15-Node \texttt{med\_dengue} 2T-DBN}
+\emph{Intra-Slice Directed Edges ($|E_{\mathrm{intra}}| = 21$, containing 5 V-colliders):}
+(1) \emph{Context-to-Root Priors (3):} $M_1 (\texttt{Illness\_Phase}) \to S_1$, $M_1 \to S_2$, $M_2 (\texttt{Prior\_Shock\_Resuscitation}) \to S_2$;
+(2) \emph{Root-to-Target Mechanisms (4):} $S_1 \to Y_t$, $S_2 \to Y_t$, $S_3 \to Y_t$, $S_4 \to Y_t$;
+(3) \emph{Diagnostic Emissions and 5 V-Colliders (14):} $\{S_1, S_2\} \to O_1 (\texttt{Hemoconcentration\_HCT})$ [2, Collider~1]; $\{S_1, S_4\} \to O_2 (\texttt{Thrombocytopenia\_PLT})$ [2]; $\{S_1, S_4\} \to O_3 (\texttt{Hemodynamic\_Instability})$ [2, Collider~2]; $\{S_1, S_2\} \to O_4 (\texttt{Effusion\_Resp\_Distress})$ [2, Collider~3]; $\{S_3, M_3 (\texttt{Baseline\_Liver\_Comorbidity})\} \to O_5 (\texttt{AST\_ALT\_Spike})$ [2, Collider~4]; $\{S_3, S_1, M_3\} \to O_6 (\texttt{Hepatomegaly\_AbdomPain})$ [3, Collider~5]; $S_4 \to O_7 (\texttt{Bleeding\_Manifestation})$ [1] ($3 + 4 + 14 = 21$).
+\emph{Inter-Slice First-Order Markov Transitions ($|E_{\mathrm{inter}}| = 5$):} $S_{i,t-1} \to S_{i,t}$ for $i \in \{1,2,3,4\}$ [4], plus causal post-resuscitation progression $S_{1,t-1} \to S_{2,t}$ ($\texttt{Plasma\_Leakage\_Shock}_{t-1} \to \texttt{Fluid\_Overload}_t$) [1].
+
+\subsection*{A.2 Complete Hyperparameter Grid and Hardware Latency Profile}
+Table~\ref{tab:hyper_latency} consolidates all untuned domain-agnostic defaults, Validation-2024 grid search spaces, and per-stage execution latencies measured on an Intel Core i7-12700H CPU and NVIDIA GeForce RTX 4060 Laptop GPU (8\,GB VRAM), Windows / Python 3.11, Neo4j 5.x, and local Ollama (\texttt{bge-m3} 1024-d; \texttt{llama3.1:8b} Q4\_K\_M).
+
+\begin{table}[!htbp]
+\centering
+\caption{(A) Complete hyperparameter protocol distinguishing untuned domain-agnostic defaults from Val-2024 grid-tuned settings; (B) end-to-end component latency profile on Test 2025.}
+\label{tab:hyper_latency}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llc>{\raggedright\arraybackslash}p{3.8cm}}
+\toprule
+\textbf{(A) Module} & \textbf{Hyperparameter} & \textbf{Default (Val-Tuned)} & \textbf{Selection Rule / Validation-2024 Grid} \\
+\midrule
+Step 3: 2T-DBN & Tempering ceiling $\gamma_{\max}$ & $0.85$ ($0.65$ Val-Opt) & Fixed default $0.85$; Val grid $\{0.50,0.65,0.75,0.85,1.00\}$ \\
+Step 3: 2T-DBN & KL trust-region cap $\varepsilon_{\max}$ & $1.50$ ($\infty$ Val / $0.50$ Tight) & Fixed default $1.50\,\text{nats}$; Val grid $\{0.20,0.50,1.00,1.50,\infty\}$ \\
+Step 3: CPTs & Dirichlet / prior $(\alpha, \kappa)$ & $(1.0, 3.0)$ (32-step) & Fixed Laplace + expert prior; tolerance $2^{-32}\gamma_{\max}$ \\
+Steps 4--5, 7 & Top-$K$, $\tau_{\mathrm{EA}}$, $\tau_{\mathrm{JS}}$, $\epsilon$ & $K\!=\!3$, $0.05$, $0.15$, $10^{-6}$ & Fixed across all three domain plugins \\
+Step 6: Neo4j & Encoder, $\beta_{\mathrm{tag}}$, $\tau_{\mathrm{act}}$, $\tau_{\mathrm{dom}}$ & \texttt{bge-m3}, $2.0$, $0.15$, $0.45$ & Fixed 1024-d Graph+Vector \& dominance cutoffs \\
+Step 8: LLM & Verbalizer (\texttt{llama3.1:8b}) & $T\!=\!0$, \texttt{seed}=42, \texttt{ctx}=2048 & Greedy deterministic decoding (\texttt{num\_predict}=420) \\
+Baselines & \texttt{B5} $(\tau,\text{sharp},\lambda)$; $w_{\mathrm{DBN}}$ & $(0.68, 4.0, 0.35)$; $0.30$ & Tuned exclusively on Val 2024 minimizing Val Brier \\
+\midrule
+\textbf{(B) Stage} & \textbf{Pipeline Component} & \textbf{Mean Latency / Step} & \textbf{Execution Device \& Notes} \\
+\midrule
+Step 3 & KL-bounded 2T-DBN ($|\Omega|\!=\!64$) & $0.12\,\text{ms}$ & Single-core i7-12700H CPU (vectorized NumPy) \\
+Steps 4--5 & View $G_t$ + Paths + LOO + EA & $2.84\,\text{ms}$ ($3.72\,\text{ms}$ sub.) & Single-core CPU (exact counterfactual passes) \\
+Step 6 & Hybrid Graph+Vector RAG & $3.39\,\text{ms}$ ($6.34\,\text{ms}$ tot.) & CPU pre-indexed \texttt{bge-m3} ($+\!16\,\text{ms}$ live Neo4j Bolt) \\
+Step 7 & \texttt{B7} GBDT + $D_{\mathrm{JS}}$ audit & $0.02\,\text{ms}$ & Single-core CPU (\texttt{scikit-learn}) \\
+Step 8 & \texttt{Llama-3.1-8B} verbalizer & $\sim\!2.1\,\text{s/case}$ & RTX 4060 GPU ($\sim\!43\,\text{tok/s}$; vs.\ $13.1\,\text{s}$ \texttt{B6 ToG}) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% ============================================================================
+% REFERENCES (Formatted in Springer SVMult / spmpsci alphabetical style)
+% ============================================================================
+\begin{thebibliography}{99.}
+
+\bibitem{agniel2018biases}
+Agniel, D., Kohane, I.S., Weber, G.M.: Biases in electronic health record data due to processes within the healthcare system: Retrospective observational study. BMJ \textbf{361}, k1479 (2018)
+
+\bibitem{asai2024selfrag}
+Asai, A., Wu, Z., Wang, Y., Sil, A., Hajishirzi, H.: Self-RAG: Learning to retrieve, generate, and critique through self-reflection. In: Proc.\ International Conference on Learning Representations (ICLR) (2024)
+
+\bibitem{bhattacharya2019fractional}
+Bhattacharya, A., Pati, D., Yang, Y.: Bayesian fractional posteriors. Ann.\ Stat.\ \textbf{47}(1), 390--416 (2019)
+
+\bibitem{bissiri2016general}
+Bissiri, P.G., Holmes, C.C., Walker, S.G.: A general framework for updating belief distributions. J.\ R.\ Stat.\ Soc.\ Ser.\ B \textbf{78}(5), 1103--1130 (2016)
+
+\bibitem{chan2025cag}
+Chan, B.J., Chen, C.T., Cheng, J.H., Huang, H.H.: Don't do RAG: When cache-augmented generation is all you need for knowledge tasks. arXiv preprint arXiv:2412.15605 (2025)
+
+\bibitem{chao2021ncmapss}
+Chao, M.A., Kulkarni, C., Goebel, K., Fink, O.: Aircraft engine run-to-failure dataset under real flight conditions for prognostics and diagnostics (N-CMAPSS). Data \textbf{6}(1), 5 (2021)
+
+\bibitem{edge2024graphrag}
+Edge, D., Trinh, H., Cheng, N., Bradley, J., Chao, A., Mody, A., Truitt, S., Larson, J.: From local to global: A Graph RAG approach to query-focused summarization. arXiv preprint arXiv:2404.16130 (2024)
+
+\bibitem{engelen2021cicids}
+Engelen, G., Rimmer, V., Joosen, W.: Troubleshooting an intrusion detection dataset: The CICIDS2017 case study. In: Proc.\ IEEE Security and Privacy Workshops (WTMC), pp.\ 7--12 (2021)
+
+\bibitem{grunwald2017inconsistency}
+Gr\"unwald, P., van Ommen, T.: Inconsistency of Bayes and admissibility of SafeBayes in linear regression. J.\ Mach.\ Learn.\ Res.\ \textbf{18}(135), 1--54 (2017)
+
+\bibitem{guo2024lightrag}
+Guo, Z., Xia, L., Yu, Y., Ao, T., Huang, C.: LightRAG: Simple and fast retrieval-augmented generation. arXiv preprint arXiv:2410.05779 (2024)
+
+\bibitem{gutierrez2024hipporag}
+Guti\'errez, B.J., Shu, Y., Gu, Y., Yasunaga, M., Su, Y.: HippoRAG: Neurobiologically inspired long-term memory for large language models. In: Advances in Neural Information Processing Systems (NeurIPS) (2024)
+
+\bibitem{jasra2011inference}
+Jasra, A., Stephens, D.A., Doucet, A., Tsagaris, T.: Inference for L\'evy-driven stochastic volatility models via adaptive sequential Monte Carlo. Stat.\ Comput.\ \textbf{21}(4), 605--618 (2011)
+
+\bibitem{jeong2024adaptiverag}
+Jeong, S., Baek, J., Cho, S., Hwang, S.J., Park, J.C.: Adaptive-RAG: Learning to adapt retrieval-augmented large language models through question complexity. In: Proc.\ NAACL, pp.\ 7029--7043 (2024)
+
+\bibitem{levy2013robust}
+Levy, B.C., Nikoukhah, R.: Robust state space filtering under incremental model perturbations subject to a relative entropy tolerance. IEEE Trans.\ Autom.\ Control \textbf{58}(3), 682--695 (2013)
+
+\bibitem{luo2024rog}
+Luo, L., Li, Y.F., Haffari, G., Pan, S.: Reasoning on graphs: Faithful and interpretable large language model reasoning. In: Proc.\ International Conference on Learning Representations (ICLR) (2024)
+
+\bibitem{byt2023dengue}
+Ministry of Health of Vietnam: Guidelines for Diagnosis and Treatment of Dengue Hemorrhagic Fever (Decision No.\ 2760/QD-BYT, July 4, 2023). Hanoi, Vietnam (2023)
+
+\bibitem{byt2026dengue}
+Ministry of Health of Vietnam: Guidelines for Diagnosis and Treatment of Dengue Hemorrhagic Fever (Decision No.\ 3848/QD-BYT, December 8, 2026). Hanoi, Vietnam (2026)
+
+\bibitem{murphy2002dbn}
+Murphy, K.P.: Dynamic Bayesian Networks: Representation, Inference and Learning. Ph.D.\ dissertation, University of California, Berkeley (2002)
+
+\bibitem{pearl1988probabilistic}
+Pearl, J.: Probabilistic Reasoning in Intelligent Systems: Networks of Plausible Inference. Morgan Kaufmann, San Mateo (1988)
+
+\bibitem{poolsappasit2012bag}
+Poolsappasit, N., Dewri, R., Ray, I.: Dynamic security risk management using Bayesian attack graphs. IEEE Trans.\ Dependable Secure Comput.\ \textbf{9}(1), 61--74 (2012)
+
+\bibitem{rubin1976inference}
+Rubin, D.B.: Inference and missing data. Biometrika \textbf{63}(3), 581--592 (1976)
+
+\bibitem{sun2024tog}
+Sun, J., Xu, C., Tang, L., Wang, S., Lin, C., Gong, Y., Shum, H.Y., Guo, J.: Think-on-Graph: Deep and responsible reasoning of large language model on knowledge graph. In: Proc.\ International Conference on Learning Representations (ICLR) (2024)
+
+\bibitem{wang2025causalrag}
+Wang, N., Han, X., Singh, J., Ma, J., Chaudhary, V.: CausalRAG: Integrating causal graphs into retrieval-augmented generation. In: Findings of the Association for Computational Linguistics (ACL) (2025)
+
+\bibitem{who2009dengue}
+World Health Organization: Dengue: Guidelines for Diagnosis, Treatment, Prevention and Control. New Edition, WHO Press, Geneva (2009)
+
+\bibitem{yan2024crag}
+Yan, S.Q., Gu, J.C., Zhu, Y., Ling, Z.H.: Corrective retrieval augmented generation. arXiv preprint arXiv:2401.15884 (2024)
+
+\bibitem{zorzi2017robust}
+Zorzi, M.: Robust Kalman filtering under model perturbations. IEEE Trans.\ Autom.\ Control \textbf{62}(6), 2902--2907 (2017)
+
+\end{thebibliography}
+
+\end{document}

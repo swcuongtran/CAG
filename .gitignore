@@ -1,10 +1,7 @@
 # ============================================================================
 # 1. Paper Folder & Manuscript / Slide Drafts (Kept off GitHub)
 # ============================================================================
-paper/
-*.docx
-*.pptx
-~$*
+
 
 # LaTeX build artifacts (active if paper/ is ever un-ignored later)
 *.aux

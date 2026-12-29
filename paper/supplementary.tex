@@ -1,0 +1,231 @@
+% ============================================================================
+% Supplementary Material for CAG-DBN (Springer SVMult format)
+% ============================================================================
+\RequirePackage{amsmath}
+\PassOptionsToPackage{amsmath}{ntheorem}
+\documentclass[graybox]{svmult}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{type1cm}
+\usepackage{graphicx}
+\usepackage[bottom]{footmisc}
+\usepackage{newtxtext}
+\usepackage{newtxmath}
+\usepackage{textcomp}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage[colorlinks=true,linkcolor=blue!65!black,citecolor=blue!65!black,urlcolor=blue!65!black]{hyperref}
+
+\newcommand{\tabtop}{\hline\noalign{\smallskip}}
+\newcommand{\tabmid}{\noalign{\smallskip}\svhline\noalign{\smallskip}}
+\newcommand{\tabend}{\noalign{\smallskip}\hline\noalign{\smallskip}}
+
+\emergencystretch=3em
+\let\plainunderscore\_
+\renewcommand{\_}{\plainunderscore\allowbreak}
+
+\begin{document}
+
+\title*{Supplementary Material: Context-Adaptive Generation via Dynamic Bayesian Graph Reasoning for Calibrated and Faithful Longitudinal Explanations}
+\titlerunning{Supplementary Material: CAG-DBN}
+
+\author{First Author and Second Author}
+\authorrunning{F. Author and S. Author}
+\institute{First Author \at Department of Computer Science and Artificial Intelligence, Your University, City, Vietnam, \email{author1@university.edu.vn}
+\and Second Author \at Department of Computer Science and Artificial Intelligence, Your University, City, Vietnam, \email{author2@university.edu.vn}}
+
+% ---- Uncomment for a double-blind upload ----
+% \author{Anonymous Submission}
+% \authorrunning{Anonymous Author(s)}
+% \institute{Anonymous Author(s) \at Supplementary Material under Double-Blind Review}
+
+\maketitle
+
+\abstract*{This document gives details that support the main paper: the dengue network with its variables, edges, and parameter estimation; the three sets of reference labels; all settings and how each was chosen; the audit rules for retrieval and generated text; and the complete list of red-alert rules with the number of test days on which each fires.}
+\abstract{This document gives details that support the main paper: the dengue network with its variables, edges, and parameter estimation; the three sets of reference labels; all settings and how each was chosen; the audit rules for retrieval and generated text; and the complete list of red-alert rules with the number of test days on which each fires.}
+
+\section{The Dengue Network}
+\label{sec:supp_dag}
+
+Table~\ref{tab:dengue_schema} repeats the 15 variables of the main paper. The joint latent state has $2^4 \times 4 = 64$ values. The belief vector also carries the shock state of the previous day and therefore has 128 entries.
+
+\begin{table}[!htbp]
+\centering
+\caption{Variables and cutoffs of the \texttt{med\_dengue} 2T-DBN. PP: pulse pressure; SBP: systolic blood pressure; HR: heart rate; RR: respiratory rate; $B$: baseline hematocrit}
+\label{tab:dengue_schema}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{ll>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{4.0cm}}
+\tabtop
+\textbf{Role} & \textbf{Node Identifier} & \textbf{Discrete States} & \textbf{Clinical Rule / MOH Threshold} \\
+\tabmid
+\multirow{3}{*}{$\mathcal{M}_t$ (3)}
+ & $M_1$: \texttt{Illness\_Phase} & \texttt{Febrile\_D1\_2}, \texttt{Critical\_D3\_6}, \texttt{Resorption\_D7plus} & Illness day $t \le 2$, $3 \le t \le 6$, $t \ge 7$ (Sec.\ 1, p.\ 12) \\
+ & $M_2$: \texttt{Prior\_Shock\_Resusc.} & \texttt{False}, \texttt{True} & Any shock bolus \texttt{Rx} recorded strictly on days $< t$ \\
+ & $M_3$: \texttt{Liver\_Comorbidity} & \texttt{False}, \texttt{True} & Chronic liver disease at admission (\texttt{Tien can}; 404 pts) \\
+\tabmid
+\multirow{4}{*}{$\mathcal{S}_t^{\mathrm{root}}$ (4)}
+ & $S_1$: \texttt{Plasma\_Leakage\_Shock} & \texttt{False}, \texttt{True} & Active dengue hypovolemic shock / severe plasma leakage \\
+ & $S_2$: \texttt{Fluid\_Overload} & \texttt{False}, \texttt{True} & Resorption/iatrogenic intravascular \& pulmonary overload \\
+ & $S_3$: \texttt{Severe\_Liver\_Injury} & \texttt{False}, \texttt{True} & Acute dengue severe hepatitis / hepatic organ failure \\
+ & $S_4$: \texttt{Hemorrhagic\_Risk} & \texttt{False}, \texttt{True} & Severe GI, visceral, or refractory mucosal hemorrhage \\
+\tabmid
+$\mathcal{S}_t^{\mathrm{target}}$ (1)
+ & $Y_t$: \texttt{Clinical\_Severity} & \texttt{Stable\_Recovery}, \texttt{Shock\_Active}, \texttt{Fluid\_Overload\_State}, \texttt{Severe\_Organ\_Hemorrhage} & Mutually exclusive daily bedside severity state \\
+\tabmid
+\multirow{7}{*}{$\mathcal{O}_t$ (7)}
+ & $O_1$: \texttt{Hemoconc.\_HCT} & \texttt{Normal\_Or\_Drop}, \texttt{Elevated}, \texttt{High\_Rising} & Baseline $B\!=\!43\%$ (adult M) vs.\ $38\%$ (F/$<\!15$y); high: $\ge\!1.18B$, or $\ge\!B\!+\!4$ and rising $\ge\!2$; elevated: $\ge\!B\!+\!2$ or rising $\ge\!3$ \\
+ & $O_2$: \texttt{Thrombocytop.\_PLT} & \texttt{Mild\_Normal}, \texttt{Moderate}, \texttt{Severe} & $>50$, $20\text{--}50$, $<20\,\text{G/L}$ (Sec.\ 3.5 \& 4.1.3) \\
+ & $O_3$: \texttt{Hemodyn.\_Instability} & \texttt{Stable}, \texttt{Borderline}, \texttt{Shock\_Signs} & $\text{PP}\le 20\,\text{mmHg}$, $\text{SBP}<90$ ($<70+2\times\text{age}$ below 10 years), or $\text{HR}\ge 120$ (borderline: $\text{PP} \le 25$ or $\text{HR} \ge 100$) \\
+ & $O_4$: \texttt{Effusion\_Resp\_Dist.} & \texttt{None}, \texttt{Effusion\_Only}, \texttt{Resp\_Distress} & Pleural/ascitic effusion (\texttt{TDMP/TDMB}) vs.\ dyspnea or $\text{RR}\ge 24/\text{min}$ \\
+ & $O_5$: \texttt{AST\_ALT\_Spike} & \texttt{Normal\_Mild\_lt400}, \texttt{Warning\_400\_999}, \texttt{Severe\_ge1000} & $\max(\text{AST},\text{ALT}) < 400$, $400\text{--}999$, $\ge 1000\,\text{U/L}$ (not ordered on $62.8\%$ of days) \\
+ & $O_6$: \texttt{Hepatomeg.\_Pain} & \texttt{None}, \texttt{Single\_Sign}, \texttt{Severe\_Both} & Liver $>2\,\text{cm}$ or persistent abdominal pain vs.\ both or jaundice \\
+ & $O_7$: \texttt{Bleeding\_Manifest.} & \texttt{None}, \texttt{Mucosal\_Mild}, \texttt{Severe\_Bleeding} & Mucosal bleeding vs.\ hematemesis, melena/hematochezia, or hematuria \\
+\tabend
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Edges}
+The network has 21 edges within a day and 6 edges between days:
+\begin{itemize}
+    \item \emph{Context to root causes (3):} $M_1 \to S_1$, $M_1 \to S_2$, $M_2 \to S_2$.
+    \item \emph{Root causes to severity (4):} $S_i \to Y_t$ for $i=1,\dots,4$.
+    \item \emph{Root causes and context to observations (14):} $\{S_1,S_2\} \to O_1$ (hemoconcentration against dilution), $\{S_1,S_4\} \to O_2$, $\{S_1,S_4\} \to O_3$ (plasma leakage against hemorrhage), $\{S_1,S_2\} \to O_4$ (effusion in the critical phase against overload during resorption), $\{S_3,M_3\} \to O_5$ (acute against chronic liver disease), $\{S_3,S_1,M_3\} \to O_6$, and $S_4 \to O_7$.
+    \item \emph{Between days (6):} $S_{i,t-1} \to S_{i,t}$ for $i=1,\dots,4$, $S_{1,t-1} \to S_{2,t}$, and $S_{1,t-1} \to M_{2,t}$. The transition of $S_1$ also depends on $S_{1,t-2}$. The last edge is used only to correct the belief about the previous day when $M_2$ changes.
+\end{itemize}
+The four root causes have separate prior tables for the first recorded day.
+
+\subsection{Parameter Estimation}
+All conditional probability tables, including transitions, first-day priors, and the optional missingness factors, are counted on the training split (2022--2023, 1,223 patients, 5,359 patient-days), where the reference labels supply the states of $S_1,\dots,S_4$ and $Y_t$. Counts are smoothed with an expert prior of strength $\kappa=3.0$ and a uniform pseudo-count $\alpha=1.0$. On validation and test days all five variables are latent.
+
+\section{Reference Labels}
+\label{sec:supp_labels}
+
+The main labels follow fixed rules on the recorded orders (\texttt{Rx}) and the discharge summary (\texttt{XV}):
+\begin{equation}
+\begin{array}{ll}
+S_{1,t}^* = \mathbb{I}\big[ & \texttt{Rx.shock}_t \big],\\[2pt]
+S_{2,t}^* = \mathbb{I}\big[ & \texttt{Rx.diuretic}_t \lor (\texttt{XV.overload} \land \texttt{Resp}_t \land \neg S_{1,t}^*)\big],\\[2pt]
+S_{3,t}^* = \mathbb{I}\big[ & \texttt{XV.severe\_liver} \land t \ge t_{\mathrm{onset}}^{\mathrm{liver}} - 1\big],\\[2pt]
+S_{4,t}^* = \mathbb{I}\big[ & \texttt{Rx.bleeding}_t \lor (\texttt{XV.severe\_bleeding} \land t \ge t_{\mathrm{onset}}^{\mathrm{bleed}} - 1 \land \texttt{Bleed}_t)\big].
+\end{array}
+\label{eq:gt_labels}
+\end{equation}
+The daily state is the first active one in the order $S_1^* \succ S_2^* \succ (S_3^* \lor S_4^*) \succ \texttt{Stable\_Recovery}$. Orders and discharge fields of the current day never enter the model input. \texttt{Prior\_Shock\_Resuscitation} uses shock orders of earlier days.
+
+Two stricter sets remove the parts that overlap with the inputs. In both, \texttt{Prior\_Shock\_Resuscitation} is computed from earlier vital signs instead of orders:
+\begin{itemize}
+    \item \emph{Orders + liver:} the clauses that use \texttt{Resp} and \texttt{Bleed} are dropped, and the liver label is kept. It agrees with the main labels on $92.1\%$ of all days and $87.0\%$ of test days.
+    \item \emph{Orders only:} same-day orders only. It agrees on $76.8\%$ of all days and $75.6\%$ of test days. Because no order defines liver injury, only 5 organ-complication days remain in the test year.
+\end{itemize}
+
+\section{Settings}
+\label{sec:supp_hyper}
+
+Table~\ref{tab:supp_hyper} lists every setting. ``Fixed'' means that the value was not tuned on any split.
+
+\begin{table}[!htbp]
+\caption{Settings and how they were chosen}
+\label{tab:supp_hyper}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{4.9cm}@{}}
+\tabtop
+Setting & Value & How chosen \\
+\tabmid
+Tempering $\gamma_{\max}$ & $0.65$ (dengue) & Lowest Brier score on Validation 2024 among $0.50$, $0.65$, $0.75$, $0.85$, $1.00$ \\
+ & $0.85$ (others) & Shared default, also used for the first-order version \\
+KL cap $\varepsilon_{\max}$ & $1.5$ nats & Fixed default \\
+Bisection & 32 iterations & Fixed \\
+CPT smoothing $(\alpha,\kappa)$ & $(1.0, 3.0)$ & Fixed \\
+Number of paths and units $K$ & $3$ & Fixed \\
+Explaining away $\tau_{\mathrm{EA}}$ & $0.05$ & Fixed \\
+Disagreement $\tau_{\mathrm{JS}}$ & $0.15$ & Fixed (natural logarithm, maximum $\ln 2$) \\
+Embedding model & \texttt{bge-m3} & 1,024 dimensions, run locally with Ollama \\
+Graph bonus $\beta_{\mathrm{tag}}$ & $2.0$ & Fixed \\
+Activation $\tau_{\mathrm{act}}$, runner-up & $0.15$, $0.10$ & Fixed \\
+Dominance gate $\tau_{\mathrm{dom}}$ & $0.45$ & Fixed \\
+\texttt{SHOCK\_WATCH} threshold & $0.05$ & Five-fold cross-validation on 2022--2024: warns of 12 of 16 new shocks and flags $9\%$ of days without shock \\
+Language model & \texttt{llama3.1:8b} & $T=0$, seed 42, context 8,192 tokens, answer up to 1,200 tokens \\
+\texttt{B5} (threshold, sharpness, decay) & $(0.68, 4.0, 0.35)$ & Grid search on Validation 2024 \\
+\texttt{B7}, \texttt{B8}, GBDT with history & 150 iterations, depth 5 & Fixed (learning rate $0.06$, at least 20 samples per leaf, seed 42) \\
+Logistic regression & $C$ from $0.03$ to $10$ & Six values, chosen on Validation 2024 \\
+Linear-pool weight $w_{\mathrm{DBN}}$ & $0.55$ & Lowest Brier score on Validation 2024, steps of $0.05$ \\
+\tabend
+\end{tabular}
+\end{table}
+
+\section{Audit Rules for Retrieval and Text}
+\label{sec:supp_metrics}
+
+Each guideline unit $d$ is linked to network variables $\mathcal{N}(d)$ before any test case is run, by a weighted similarity of its text to the description of each root cause ($0.72$) and of its observations ($0.28$). A unit is relevant if it is linked to the reference root cause of that day or, on stable days, to no root cause. This does not depend on any model's verdict.
+
+The text audit splits an explanation into claims of three kinds:
+\begin{enumerate}
+    \item \emph{Numbers:} supported if within $\pm 0.005$, or $\pm 0.5$ percentage points, of a value in the trace, or if present in the retrieved units.
+    \item \emph{Citations:} supported if the cited unit was retrieved.
+    \item \emph{Missing tests:} unsupported if the text claims raised transaminases on a day without a measurement.
+\end{enumerate}
+Fidelity is the share of supported claims. An answer counts as hallucinated if at least one claim is unsupported. Statements without a number, citation, or laboratory claim are not checked.
+
+\section{Red-Alert Rules}
+\label{sec:supp_alerts}
+
+Table~\ref{tab:supp_alerts} lists the 16 guideline rules and \texttt{SHOCK\_WATCH}. Values that were not measured never raise an alert. Three alerts are at the lower level ``watch'' in addition to the 14 red ones. Troponin has no rule because the guideline gives no cutoff. All thresholds need clinical sign-off before use.
+
+\begin{table}[!htbp]
+\caption{Red-alert rules, page of Decision 3848/QD-BYT, and test days on which each fires (1,227 days, 284 patients). \textit{New}: days on which the alert was not present on the previous recorded day}
+\label{tab:supp_alerts}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.35cm}>{\raggedright\arraybackslash}p{4.6cm}lccc@{}}
+\tabtop
+Alert & Criterion & Page & Days & Patients & New \\
+\tabmid
+\texttt{PROFOUND\_SHOCK} & Pulse pressure $\le 10$ or systolic pressure $<70$\,mmHg & 23 & 2 & 2 & 2 \\
+\texttt{SHOCK\_SIGNS} & Pulse pressure $\le 20$\,mmHg, or systolic pressure low for age & 13, 19 & 33 & 28 & 30 \\
+\texttt{SEVERE\_BLEEDING} & Hematemesis, melena, or hematuria & 13, 28 & 12 & 6 & 6 \\
+\texttt{OCCULT\_BLEEDING} & Hematocrit $<35\%$ or fall $>20\%$, with shock signs & 20, 28 & 53 & 15 & 23 \\
+\texttt{SEVERE\_LIVER\_INJURY} & AST or ALT $\ge 1000$\,U/L & 15, 36 & 110 & 38 & 41 \\
+\texttt{ACUTE\_LIVER\_FAILURE} & INR $\ge 1.5$ with AST/ALT $\ge 1000$\,U/L or jaundice & 36 & 63 & 17 & 17 \\
+\texttt{COAGULOPATHY} & INR $>1.5$ without these liver findings & 29 & 10 & 8 & 9 \\
+\texttt{NEUROLOGICAL} & Glasgow Coma Scale $<15$, seizure, or focal sign & 15, 38 & 73 & 12 & 14 \\
+\texttt{RESTLESSNESS} & Restlessness with normal consciousness (watch) & 15 & 1 & 1 & 1 \\
+\texttt{ACUTE\_KIDNEY\_INJURY} & Creatinine up $\ge 26.5$\,\textmu mol/L in 48\,h or $\ge 1.5\times$ the 7-day minimum & 37 & 23 & 7 & 12 \\
+\texttt{HIGH\_LACTATE} & Lactate $\ge 4$\,mmol/L & 38 & 45 & 18 & 19 \\
+\texttt{METABOLIC\_ACIDOSIS} & pH $<7.35$ and HCO$_3$ $<17$\,mmol/L & 38 & 13 & 6 & 8 \\
+\texttt{HYPOGLYCEMIA} & Glucose $<70$\,mg/dL ($<40$ in children) & 34 & 1 & 1 & 1 \\
+\texttt{SEVERE\_HYPONATREMIA} & Sodium $<125$\,mmol/L with altered consciousness & 34, 35 & 0 & 0 & 0 \\
+\texttt{LOW\_IONIZED\_CALCIUM} & Ionized calcium $<1$\,mmol/L (watch) & 34 & 7 & 6 & 7 \\
+\texttt{RESPIRATORY\_FAILURE} & Respiratory failure recorded by the physician & 15, 30 & 287 & 78 & 78 \\
+\texttt{SHOCK\_WATCH} & No earlier shock, not predicted to be in shock, $P_t(S_1)\ge 0.05$ (watch) & -- & 37 & 30 & 30 \\
+\tabend
+\end{tabular}
+\end{table}
+
+\section{Measurement Noise}
+\label{sec:supp_noise}
+
+Gaussian noise with a standard deviation of $3\%$ or $5\%$ of that in the training split was added to all raw laboratory values and vital signs before discretization (Table~\ref{tab:supp_noise}). The network is stable because only values near a cutoff change category.
+
+\begin{table}[!htbp]
+\caption{Stability on Test 2025 under Gaussian measurement noise. \textit{Same}: share of unchanged predictions; \textit{Jaccard}: overlap of the top-3 paths; $\Delta w$: mean absolute change of edge weights (not defined for \texttt{B5})}
+\label{tab:supp_noise}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\tabtop
+ & \multicolumn{3}{c}{Noise $3\%$} & \multicolumn{3}{c}{Noise $5\%$} \\
+Method & Same & Jaccard & $\Delta w$ & Same & Jaccard & $\Delta w$ \\
+\tabmid
+CAG-DBN & 98.9\% & 0.993 & 0.004 & 98.4\% & 0.988 & 0.006 \\
+B4: static Bayesian & 98.1\% & 0.993 & 0.005 & 97.0\% & 0.990 & 0.008 \\
+B5: fuzzy graph & 98.0\% & 0.977 & -- & 96.3\% & 0.965 & -- \\
+\tabend
+\end{tabular}
+\end{table}
+
+\end{document}
