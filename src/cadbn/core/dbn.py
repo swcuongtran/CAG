@@ -18,7 +18,8 @@ class CPT:
     """Conditional Probability Table P(child | parents).
 
     table shape: (*parent_cardinalities, child_cardinality), summing to 1 along axis=-1.
-    Parent names may use the suffix '_prev' to denote time slice (t-1).
+    Parent names may use the suffix '_prev' to denote time slice (t-1). In transition CPTs a latent
+    parent may also use '_prev2' for (t-2); before the first slice it counts as inactive.
     """
 
     child: str
@@ -67,7 +68,8 @@ class TwoSliceDBN:
     """Exact 2T-DBN inference engine over small-to-medium causal DAGs (10-25 nodes).
 
     Guarantees:
-    - Exact vectorized forward filtering over joint latent space Omega(S_t).
+    - Exact vectorized forward filtering over joint latent space Omega(S_t), extended with S_{t-1} for
+      nodes that have second-order ('_prev2') transitions.
     - Deterministic KL-bounded likelihood tempering via exact binary search.
     - Immutability of base model G_0 during inference (Isolation).
     - Zero sensitivity to non-DBN metadata keys (Stability).
@@ -82,7 +84,15 @@ class TwoSliceDBN:
         transition_cpts: Mapping[str, CPT],
         missingness_cpts: Optional[Mapping[str, CPT]] = None,
         eps: float = 1e-6,
+        first_slice_cpts: Optional[Mapping[str, CPT]] = None,
+        context_transition_cpts: Optional[Mapping[str, CPT]] = None,
     ) -> None:
+        """
+        first_slice_cpts: optional latent CPTs used only on an entity's first observed slice, where the
+            all-slice marginals in `initial_cpts` can be badly off. Missing nodes fall back to `initial_cpts`.
+        context_transition_cpts: optional P(M_t | S_{t-1}, M_{t-1}) for context nodes that record what
+            happened earlier. A change in M_t then counts as evidence about the previous latent state.
+        """
         self.eps = eps
         self.nodes: Dict[str, NodeSpec] = {n.name: n for n in nodes}
         self.intra_edges: Tuple[Tuple[str, str], ...] = tuple(intra_edges)
@@ -99,16 +109,19 @@ class TwoSliceDBN:
         if not nx.is_directed_acyclic_graph(self.intra_dag):
             raise ValueError("Intra-slice graph G_0 must be a DAG.")
 
-        # Validate inter-slice edges (must point into latent nodes)
-        for u, v in self.inter_edges:
-            if u not in self.nodes or v not in self.nodes:
-                raise ValueError(f"Unknown node in inter_edge ({u}, {v}).")
-            if not self.nodes[u].role.is_latent or not self.nodes[v].role.is_latent:
-                raise ValueError(f"Inter-slice edge ({u} -> {v}) must connect latent nodes.")
-
         self.initial_cpts: Dict[str, CPT] = dict(initial_cpts)
         self.transition_cpts: Dict[str, CPT] = dict(transition_cpts)
         self.missingness_cpts: Dict[str, CPT] = dict(missingness_cpts or {})
+        self.first_slice_cpts: Dict[str, CPT] = dict(first_slice_cpts or {})
+        self.context_transition_cpts: Dict[str, CPT] = dict(context_transition_cpts or {})
+
+        # Validate inter-slice edges (must point into latent nodes or modelled context transitions)
+        for u, v in self.inter_edges:
+            if u not in self.nodes or v not in self.nodes:
+                raise ValueError(f"Unknown node in inter_edge ({u}, {v}).")
+            v_ok = self.nodes[v].role.is_latent or v in self.context_transition_cpts
+            if not self.nodes[u].role.is_latent or not v_ok:
+                raise ValueError(f"Inter-slice edge ({u} -> {v}) must connect latent nodes.")
 
         # Ordered latent nodes in topological order
         topo = list(nx.topological_sort(self.intra_dag))
@@ -123,7 +136,19 @@ class TwoSliceDBN:
         )
 
         self.latent_pos: Dict[str, int] = {n: i for i, n in enumerate(self.latent_nodes)}
-        self.latent_cards: Tuple[int, ...] = tuple(len(self.nodes[n].states) for n in self.latent_nodes)
+        # Latent nodes whose previous value is carried in the belief vector, so that '_prev2' parents keep
+        # filtering exact. This memory is internal: it adds no node to the graph.
+        self.memory_nodes: Tuple[str, ...] = tuple(
+            n
+            for n in self.latent_nodes
+            if any(f"{n}_prev2" in cpt.parents for cpt in self.transition_cpts.values())
+        )
+        self._memory_pos: Dict[str, int] = {
+            n: len(self.latent_nodes) + i for i, n in enumerate(self.memory_nodes)
+        }
+        self.latent_cards: Tuple[int, ...] = tuple(
+            len(self.nodes[n].states) for n in self.latent_nodes + self.memory_nodes
+        )
         self.n_latent_states: int = int(np.prod(self.latent_cards))
 
         if self.n_latent_states > 65536:
@@ -131,7 +156,7 @@ class TwoSliceDBN:
                 f"Joint latent state space ({self.n_latent_states}) exceeds exact vector cap (65536)."
             )
 
-        # State index grid: shape (n_latent_states, len(latent_nodes))
+        # State index grid: shape (n_latent_states, len(latent_nodes) + len(memory_nodes))
         self._state_grid: np.ndarray = np.array(
             list(product(*[range(c) for c in self.latent_cards])), dtype=np.int32
         )
@@ -190,7 +215,11 @@ class TwoSliceDBN:
 
         indices: List[np.ndarray | int] = []
         for pname in cpt.parents:
-            if pname.endswith("_prev"):
+            if pname.endswith("_prev2"):
+                if not is_pair:
+                    raise ValueError(f"CPT '{cpt.child}' needs prev_grid for parent '{pname}'.")
+                indices.append(prev_grid[:, self._memory_pos[pname[:-6]]][:, None])
+            elif pname.endswith("_prev"):
                 base = pname[:-5]
                 if not is_pair:
                     raise ValueError(f"CPT '{cpt.child}' needs prev_grid for parent '{pname}'.")
@@ -235,17 +264,27 @@ class TwoSliceDBN:
             acc += w * self._eval_cpt_on_grid(cpt, curr_grid, extended, prev_grid)
         return acc
 
-    def initial_prior(self, context_meta: Mapping[str, str]) -> np.ndarray:
-        """Compute exact initial joint distribution P_0(S_0 | m_0)."""
+    def initial_prior(self, context_meta: Mapping[str, str], first_slice: bool = False) -> np.ndarray:
+        """Compute exact initial joint distribution P_0(S_0 | m_0).
+
+        `first_slice=True` uses the first-observed-slice tables where they exist; the default is the
+        marginal over all slices, which the static model and the reference graph view need.
+        """
         ctx_idx = self._context_indices(context_meta)
         prob = np.ones(self.n_latent_states, dtype=np.float64)
         for node in self.latent_nodes:
-            cpt = self.initial_cpts[node]
+            cpt = self.first_slice_cpts.get(node, self.initial_cpts[node]) if first_slice else self.initial_cpts[node]
             prob *= self._eval_cpt_on_grid(cpt, self._state_grid, ctx_idx)
+        for node, col in self._memory_pos.items():
+            prob *= self._state_grid[:, col] == self._inactive_index(node)
         total = prob.sum()
         if total <= 0:
             return np.full(self.n_latent_states, 1.0 / self.n_latent_states)
         return prob / total
+
+    def _inactive_index(self, node: str) -> int:
+        spec = self.nodes[node]
+        return spec.state_to_idx[spec.inactive_state]  # type: ignore[index]
 
     def transition_matrix(self, context_meta: Mapping[str, str]) -> np.ndarray:
         """Return exact transition matrix T[i, j] = P(S_t = j | S_{t-1} = i, m_t)."""
@@ -263,6 +302,9 @@ class TwoSliceDBN:
                 context_idx=ctx_idx,
                 prev_grid=self._state_grid,
             )
+        # Memory columns copy yesterday's value of their node
+        for node, col in self._memory_pos.items():
+            mat *= self._state_grid[:, self.latent_pos[node]][:, None] == self._state_grid[:, col][None, :]
         # Normalize each row for numerical cleanliness
         row_sums = mat.sum(axis=1, keepdims=True)
         row_sums = np.where(row_sums > 0, row_sums, 1.0)
@@ -271,12 +313,42 @@ class TwoSliceDBN:
         self._transition_cache[cache_key] = mat
         return mat
 
-    def predict_step(
-        self, prev_belief: Optional[np.ndarray], context_meta: Mapping[str, str]
+    def _context_change_likelihood(
+        self, prev_context_meta: Mapping[str, str], context_meta: Mapping[str, str]
     ) -> np.ndarray:
-        """Time update: P_pred(S_t | C_{1:t-1}, m_t)."""
+        """P(m_t | S_{t-1}, m_{t-1}) for every previous latent state; unknown context values are skipped."""
+        now, before = self._context_indices(context_meta), self._context_indices(prev_context_meta)
+        lik = np.ones(self.n_latent_states, dtype=np.float64)
+        for child, cpt in self.context_transition_cpts.items():
+            bases = [p[:-5] for p in cpt.parents]
+            if child not in now or any(b not in self.latent_pos and b not in before for b in bases):
+                continue
+            idx = [self._state_grid[:, self.latent_pos[b]] if b in self.latent_pos else before[b] for b in bases]
+            lik *= cpt.table[tuple(idx) + (now[child],)]
+        return lik
+
+    def predict_step(
+        self,
+        prev_belief: Optional[np.ndarray],
+        context_meta: Mapping[str, str],
+        prev_context_meta: Optional[Mapping[str, str]] = None,
+        evidence_context_meta: Optional[Mapping[str, str]] = None,
+    ) -> np.ndarray:
+        """Time update: P_pred(S_t | C_{1:t-1}, m_t).
+
+        `evidence_context_meta` is the context that tells us about yesterday; it defaults to `context_meta`.
+        A counterfactual passes the context that was really observed, because forcing today's driver to
+        another value must not change what is known about yesterday.
+        """
         if prev_belief is None:
-            return self.initial_prior(context_meta)
+            return self.initial_prior(context_meta, first_slice=True)
+        if self.context_transition_cpts:
+            if prev_context_meta is None:
+                raise ValueError("This DBN learns from context changes: pass the previous step's context.")
+            evidence = context_meta if evidence_context_meta is None else evidence_context_meta
+            weighted = prev_belief * self._context_change_likelihood(prev_context_meta, evidence)
+            if weighted.sum() > 0:
+                prev_belief = weighted / weighted.sum()
         T = self.transition_matrix(context_meta)
         pred = prev_belief @ T
         s = pred.sum()
@@ -395,9 +467,20 @@ class TwoSliceDBN:
         gamma_max: float = 0.85,
         kl_max: float = 1.5,
         use_missingness_indicators: bool = False,
+        prev_context: Optional[StructuredContext] = None,
+        evidence_context: Optional[StructuredContext] = None,
     ) -> FilterStepResult:
-        """Run one exact KL-bounded 2T-DBN filtering step for C_t."""
-        pred = self.predict_step(prev_belief, context.context_meta)
+        """Run one exact KL-bounded 2T-DBN filtering step for C_t.
+
+        `prev_context` (C_{t-1}) is required after the first step when the DBN has context transitions.
+        See `predict_step` for `evidence_context`.
+        """
+        pred = self.predict_step(
+            prev_belief,
+            context.context_meta,
+            prev_context_meta=None if prev_context is None else prev_context.context_meta,
+            evidence_context_meta=None if evidence_context is None else evidence_context.context_meta,
+        )
         log_lik = self.observation_log_likelihood(
             context.observations,
             context.context_meta,
@@ -416,6 +499,26 @@ class TwoSliceDBN:
             kl_divergence=kl,
             log_likelihood=log_lik,
         )
+
+    def filter_sequence(
+        self,
+        contexts: Sequence[StructuredContext],
+        gamma_max: float = 0.85,
+        kl_max: float = 1.5,
+    ) -> List[FilterStepResult]:
+        """Filter one entity's time-ordered contexts C_1..C_T, starting from its first-slice prior."""
+        steps: List[FilterStepResult] = []
+        for i, ctx in enumerate(contexts):
+            steps.append(
+                self.filter_step(
+                    prev_belief=steps[-1].posterior_belief if steps else None,
+                    context=ctx,
+                    gamma_max=gamma_max,
+                    kl_max=kl_max,
+                    prev_context=contexts[i - 1] if i else None,
+                )
+            )
+        return steps
 
     def static_step(
         self,
@@ -525,9 +628,15 @@ class TwoSliceDBN:
 
         # Build shifted previous-slice columns within each entity
         prev_df = df.copy()
-        for lnode in self.latent_nodes:
-            if lnode in df.columns:
-                prev_df[f"{lnode}_prev"] = df.groupby(entity_col)[lnode].shift(1)
+        by_entity = df.groupby(entity_col)
+        nth_row = by_entity.cumcount()
+        for node in self.latent_nodes + self.context_nodes:
+            if node in df.columns:
+                prev_df[f"{node}_prev"] = by_entity[node].shift(1)
+        for node in self.memory_nodes:
+            if node in df.columns:
+                # On an entity's second row, two steps ago lies before the first slice: inactive
+                prev_df[f"{node}_prev2"] = by_entity[node].shift(2).mask(nth_row == 1, self.nodes[node].inactive_state)
 
         def _fit_single_cpt(old_cpt: CPT, data: pd.DataFrame) -> CPT:
             needed_cols = list(old_cpt.parents) + [old_cpt.child]
@@ -571,6 +680,9 @@ class TwoSliceDBN:
         for name, cpt in self.transition_cpts.items():
             new_trans[name] = _fit_single_cpt(cpt, prev_df)
 
+        new_first = {name: _fit_single_cpt(cpt, df[nth_row == 0]) for name, cpt in self.first_slice_cpts.items()}
+        new_context = {name: _fit_single_cpt(cpt, prev_df) for name, cpt in self.context_transition_cpts.items()}
+
         # Learn optional Rubin selection-model missingness CPTs P(R_{k,t} | Pa(O_k), M_t)
         new_missingness: Dict[str, CPT] = {}
         valid_states_by_obs = {o: set(self.nodes[o].states) for o in self.observed_nodes}
@@ -613,4 +725,6 @@ class TwoSliceDBN:
             transition_cpts=new_trans,
             missingness_cpts=new_missingness,
             eps=self.eps,
+            first_slice_cpts=new_first,
+            context_transition_cpts=new_context,
         )

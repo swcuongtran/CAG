@@ -58,6 +58,7 @@ def run_domain_benchmark(
     seed: int = 42,
 ) -> Dict:
     """Run complete 6-method, 5-axis benchmark on a DomainPlugin without data leakage."""
+    config = config.for_domain(plugin.name)
     if splits is None:
         train_df, val_df, test_df = plugin.generate_synthetic_splits(n_entities=n_entities, seed=seed)
     else:

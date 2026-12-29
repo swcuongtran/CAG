@@ -29,7 +29,7 @@ from cadbn.evaluation.metrics import (
     negative_log_likelihood,
 )
 from cadbn.evaluation.supplemental import _encode_tabular_features
-from cadbn.llm.ollama_client import OllamaClient, VERBALIZER_SYSTEM_PROMPT
+from cadbn.llm.ollama_client import OllamaClient, CLASSIFIER_VERBALIZER_SYSTEM_PROMPT
 from cadbn.rag.retriever import PathGuidedRetriever
 
 
@@ -81,11 +81,7 @@ def main() -> None:
         sub = te_df[te_df["entity_id"] == eid]
         probs_mat = clf.predict_proba(_encode_tabular_features(sub))
         seq = te_seqs[eid]
-        b_cag = None
         for row_i, (ctx, yt, gtp) in enumerate(zip(seq["contexts"], seq["targets"], seq["gt_paths"])):
-            # Always step CAG-DBN along sequence to have fresh exact trace for comparison if needed
-            s_cag = dbn.filter_step(b_cag, ctx, gamma_max=cfg.dbn.gamma_max, kl_max=cfg.dbn.kl_max)
-            b_cag = s_cag.posterior_belief
             if (eid, int(ctx.t)) in target_set:
                 p_ml = {c: round(float(probs_mat[row_i, j]), 6) for j, c in enumerate(clf_classes)}
                 case_lookup[(eid, int(ctx.t))] = {
@@ -154,7 +150,7 @@ def main() -> None:
                 None, ctx, s4, b4_paths[0].nodes[0] if b4_paths else target_node
             ),
             explaining_away_events=b4_ea,
-            retrieved_evidence=b4_ev,
+            evidence=b4_ev,
         )
         b4_expl, _ = ollama.verbalize_trace(b4_trace)
         b4_allowed_refs = [d.reference_id or d.doc_id for d in b4_ev]
@@ -197,6 +193,8 @@ def main() -> None:
             target_probs=p_ml,
             inactive_target_state="Stable_Recovery",
         )
+        # The LLM and the auditor must see the same (shortened) guideline text
+        b8_shown_ev = [d.model_copy(update={"snippet": d.snippet[:260], "verdict_reason": ""}) for d in b8_ev]
         b8_payload = {
             "domain": plugin.name,
             "entity_id": eid,
@@ -209,9 +207,9 @@ def main() -> None:
                 {
                     "ref": d.reference_id or d.doc_id,
                     "title": d.title,
-                    "snippet": d.snippet[:260],
+                    "snippet": d.snippet,
                 }
-                for d in b8_ev
+                for d in b8_shown_ev
             ],
         }
         b8_prompt = (
@@ -219,12 +217,9 @@ def main() -> None:
             "Do NOT invent numbers, lab values not present in context_observations, or guideline IDs not listed:\n\n"
             f"```json\n{json.dumps(b8_payload, indent=2, ensure_ascii=False)}\n```"
         )
-        b8_expl = ollama.generate(prompt=b8_prompt, system_prompt=VERBALIZER_SYSTEM_PROMPT)
+        b8_expl = ollama.generate(prompt=b8_prompt, system_prompt=CLASSIFIER_VERBALIZER_SYSTEM_PROMPT)
         # Build lightweight trace carrying GBDT probabilities so numeric auditor checks exact classifier probabilities
-        from cadbn.core.schema import EdgeWeight, NodeBelief
-        import re as _re
-        snippet_blob = " ".join(f"{d.title} {d.snippet[:260]}" for d in b8_ev)
-        snippet_nums = [float(x) for x in _re.findall(r"\b\d+\.\d+\b", snippet_blob)]
+        from cadbn.core.schema import NodeBelief
         b8_trace_for_audit = StructuredReasoningTrace(
             domain=plugin.name,
             entity_id=eid,
@@ -243,21 +238,11 @@ def main() -> None:
                     state_probs=p_ml,
                 )
             ],
-            edge_weights=[
-                EdgeWeight(
-                    source=target_node,
-                    target=target_node,
-                    edge_type="context_modulation",
-                    prior_weight=sn,
-                    posterior_weight=sn,
-                    delta=0.0,
-                )
-                for sn in snippet_nums
-            ],
+            edge_weights=[],
             top_k_paths=b8_paths[:3],
             attributions=[],
             explaining_away_events=[],
-            retrieved_evidence=b8_ev,
+            evidence=b8_shown_ev,
         )
         b8_allowed_refs = [d.reference_id or d.doc_id for d in b8_ev]
         b8_audit = audit_explanation_faithfulness(b8_expl, ctx, b8_allowed_refs, trace=b8_trace_for_audit)

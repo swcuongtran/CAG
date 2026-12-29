@@ -13,7 +13,7 @@ from cadbn.core.discretizer import LeakageFreeDiscretizer
 from cadbn.domains import MedDenguePlugin
 from cadbn.evaluation.supplemental import run_b6_tog_llm_graph_agent
 from cadbn.llm.ollama_client import OllamaClient
-from cadbn.rag.retriever import PathGuidedRetriever
+from cadbn.rag.retriever import build_domain_retriever
 
 
 def main() -> None:
@@ -25,11 +25,13 @@ def main() -> None:
     dbn = plugin.build_base_dbn().fit_parameters(
         tr, entity_col="entity_id", time_col="t", alpha=cfg.dbn.dirichlet_alpha, prior_strength=3.0
     )
-    ret = PathGuidedRetriever(plugin.build_evidence_corpus(), tag_boost=cfg.rag.tag_boost)
+    ollama = OllamaClient(cfg.ollama)
+    # Same bge-m3 retriever as the other methods; without an embedder it would silently rank by TF-IDF
+    ret = build_domain_retriever(plugin, dbn, cfg, ollama=ollama)
     seqs = plugin.df_to_sequences(te, disc)
 
     b6 = run_b6_tog_llm_graph_agent(
-        plugin.name, dbn, ret, OllamaClient(cfg.ollama), cfg, seqs, n_per_class=15, seed=42, verbose=True
+        plugin.name, dbn, ret, ollama, cfg, seqs, n_per_class=15, seed=42, verbose=True
     )
     print("\n=== B6 ToG-Style LLM-on-Graph (N=60, Live Llama-3.1-8B) ===")
     print(json.dumps(b6, indent=2))

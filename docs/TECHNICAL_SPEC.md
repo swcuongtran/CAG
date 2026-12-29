@@ -61,6 +61,23 @@ Tại bước thời gian $t$:
   2. **Giảm chấn hàm hợp lý toàn cục ($\gamma_{\max} < 1$):** Khử hiện tượng đếm trùng bằng chứng giữa các kênh quan sát tương quan có điều kiện, đóng góp chính vào **hiệu chuẩn xác suất (Calibration)** trên dữ liệu sạch (`ECE: 0.060 -> 0.045 -> 0.025`).
   3. **Ràng buộc vùng tin cậy KL ($\varepsilon_{\max}$):** Đóng vai trò **cầu chì an toàn phần đuôi (tail-spike circuit breaker)** chống nhiễu đột biến đa kênh 1 ngày (`Spike Brier: 1.067 -> 0.833 -> 0.755`). Ngưỡng vừa phải $\varepsilon_{\max}=1.50$ chỉ kích hoạt ở `1.9%` số bước sạch để không gây trễ chuyển pha, trong khi ngưỡng quá chặt ($\varepsilon_{\max} \le 0.50$, kẹp `20.7%–62.8%` số bước) tạo ra đánh đổi **quán tính chuyển trạng thái (transition inertia)** làm giảm độ nhạy khởi phát biến chứng cấp tính (`Acute Onset: 85.3% -> 81.0% -> 80.6%`, `Clean Macro-F1: 0.723 -> 0.708 -> 0.687`).
 
+#### Bộ nhớ thời gian (tùy chọn theo miền; đang bật cho `med_dengue`)
+Miền nào không khai báo các bảng dưới đây thì dùng đúng công thức bậc 1 ở trên.
+
+1. **Chuyển tiếp bậc 2 cho một số nút ẩn:** bảng chuyển tiếp có thêm cha `X_prev2`, tức $P(X_t \mid X_{t-1}, X_{t-2}, \mathbf{m}_t)$. Vector niềm tin mang theo $X_{t-1}$ nên phép lọc vẫn chính xác. $G_0$ không có thêm nút. Trước ngày đầu tiên, $X$ được coi là không hoạt động.
+2. **Tiên nghiệm riêng cho ngày quan sát đầu tiên:** $P_1(\mathcal{S}_1 \mid \mathbf{m}_1)$ học từ ngày đầu của mỗi bệnh nhân. Mô hình tĩnh B4 vẫn dùng tiên nghiệm gộp mọi ngày.
+3. **Thay đổi ngữ cảnh là bằng chứng về hôm qua:** với nút ngữ cảnh ghi lại việc đã xảy ra, niềm tin hôm qua được cập nhật trước bước dự báo:
+   $$P(\mathcal{S}_{t-1} \mid C_{1:t-1}, \mathbf{m}_t) \propto P(\mathbf{m}_t \mid \mathcal{S}_{t-1}, \mathbf{m}_{t-1}) \, P(\mathcal{S}_{t-1} \mid C_{1:t-1})$$
+   Cập nhật này nằm trong $P_{\text{pred}}$, nên không bị $\gamma_t$ và $\varepsilon_{\max}$ giới hạn. Phản thực tế *explaining away* giữ nguyên bằng chứng này và chỉ đổi giá trị của ngày $t$.
+
+#### Lớp cảnh báo đỏ (tùy chọn theo miền; đang có cho `med_dengue`)
+`DomainPlugin.safety_alerts` so số đo trong ngày với ngưỡng của QĐ 3848 và trả về danh sách `SafetyAlert`. Mỗi cảnh báo có ngưỡng, số trang, cờ "mới hôm nay" và cờ "mâu thuẫn" khi mô hình đang báo ổn định.
+
+- **Một chiều:** cảnh báo đọc kết quả của DBN, nhưng DBN, truy xuất, baseline và LLM không đọc cảnh báo. Đầu vào nằm riêng trong `StructuredContext.safety_signals`.
+- **Không qua LLM:** `render_safety_alerts` in cảnh báo bằng mẫu cố định, nên LLM không thể bỏ sót hay viết lại.
+- **Theo dõi sốc (`SHOCK_WATCH`):** bật khi bệnh nhân chưa từng sốc, mô hình không báo sốc và $P(\text{sốc}) \ge 0.05$. Ngưỡng chọn bằng kiểm định chéo 5 phần trên 2022–2024.
+- **Chưa có luật:** viêm cơ tim (hướng dẫn không nêu ngưỡng troponin), lượng nước tiểu (dữ liệu thiếu cân nặng), tái sốc trong ngày (dữ liệu chỉ theo ngày). Các ngưỡng cần bác sĩ duyệt trước khi dùng thật.
+
 ---
 
 ### 3. Định nghĩa Chính xác Trọng số Cạnh $w_e^t$ và Chấm điểm Top-K Đường đi
@@ -232,9 +249,10 @@ Hai miền được chọn có đặc thù hoàn toàn đối lập để chứn
    - **Quan sát ($\mathcal{O}_t$ — 7 nút, biên hóa hợp lý chính xác dưới MAR + tùy chọn mô hình chỉ báo khuyết Rubin $P(R_{k,t}\mid \mathrm{Pa}(O_{k,t}),\mathbf{m}_t)$):**
      - `Hemoconcentration_HCT` (theo Hct nền tuổi/giới Mục `3.3.2` Tr. 23: nam `43%`, nữ/trẻ em `<15t` `38%` + xu hướng `HCT_t - HCT_{t-1}`), `Thrombocytopenia_PLT` (`<20 / 20–50 / >50 G/L`), `Hemodynamic_Instability` (hiệu áp hẹp `PP <= 20 mmHg` / cảnh báo `<= 25 mmHg`, tụt `SBP` theo tuổi `< 70+2*tuổi` hoặc `< 90 mmHg`, `PULSE`), `Effusion_Resp_Distress` (`TDMP`, `TDMB`, `Suy hô hấp`, `BREATH`), `AST_ALT_Spike` (`Normal_Mild_lt400` `< 400`, `Warning_400_999` `400–<1000`, `Severe_ge1000` `>= 1000 U/L` đúng chuẩn Mục `2.3` & `4.6.2`; khuyết chọn lọc ~62.8% $\to$ mặc định DBN thực hiện marginalization không thiên lệch dưới MAR kết hợp truyền trạng thái Markov để tránh thiên lệch thói quen chỉ định xét nghiệm, đồng thời hỗ trợ bật `use_missingness_indicators=True` nhân thêm $\log P(R_{k,t}\mid \mathrm{Pa}(O_{k,t}),\mathbf{m}_t)$ giúp giảm Brier từ `0.377 -> 0.360` và tăng `Mac-F1` từ `0.721 -> 0.733`), `Hepatomegaly_AbdomPain` (`Gan to`, `Đau bụng`, `Vàng da`), `Bleeding_Manifestation` (`Chảy máu`, `Ói/Tiêu/Tiểu máu`).
 
-3. **Cấu trúc DAG $G_0$ (15 nút, không gian trạng thái ẩn $2^4 \times 4 = 64$, Collider y khoa thật):**
+3. **Cấu trúc DAG $G_0$ (15 nút, không gian trạng thái ẩn $2^4 \times 4 = 64$, thành $128$ khi kèm trạng thái sốc hôm qua, Collider y khoa thật):**
    - **Nguyên nhân gốc ẩn ($\mathcal{S}_t^{\text{root}}$ — 4 nút):** `Plasma_Leakage_Shock`, `Fluid_Overload`, `Severe_Liver_Injury`, `Hemorrhagic_Risk`.
    - **Cạnh liên lát cắt ($E_{\text{inter}}$):** Tự duy trì trạng thái + tiến triển lâm sàng **`Plasma_Leakage_Shock_{t-1} → Fluid_Overload_t`** (sau chống sốc sang pha tái hấp thu).
+   - **Bộ nhớ thời gian (Phần A, mục 2):** `Plasma_Leakage_Shock` chuyển tiếp bậc 2; bốn nguyên nhân gốc có tiên nghiệm ngày đầu riêng; `Prior_Shock_Resuscitation` là cha của `Fluid_Overload` ở mọi ngày và là bằng chứng về sốc hôm qua (cạnh `Plasma_Leakage_Shock_{t-1} → Prior_Shock_Resuscitation_t`). $\gamma_{\max} = 0.65$ chọn trên Validation 2024. Bản cũ: `MedDenguePlugin(temporal_memory=False)`.
    - **Trạng thái đích ($\mathcal{S}_t^{\text{target}}$ — 1 nút):** `Clinical_Severity_State` $\in \{\text{Stable\_Recovery}, \text{Shock\_Active}, \text{Fluid\_Overload\_State}, \text{Severe\_Organ\_Hemorrhage}\}$.
    - **Các Collider *Explaining Away* y khoa thật:**
      - `Plasma_Leakage_Shock` $\to$ `Effusion_Resp_Distress` $\leftarrow$ `Fluid_Overload` $\leftarrow$ (`Prior_Shock_Resuscitation`, `Illness_Phase`) *(Collider gián tiếp sạch: tiền sử chống sốc + pha tái hấp thu làm tăng `Fluid_Overload`, qua đó giải thích thay thế cho suy hô hấp & tràn dịch và chỉ loại trừ `Plasma_Leakage_Shock`, không tạo suppression ngược lên `Fluid_Overload`)*
@@ -283,6 +301,9 @@ Hai miền được chọn có đặc thù hoàn toàn đối lập để chứn
 
 ### 2. Kết quả Benchmark thật trên `MEDdataset` (Test 2025)
 
+> **Lưu ý:** các mục (a)–(c) là kết quả của **bản cũ**, chưa có bộ nhớ thời gian, giữ lại để tham khảo. Mô hình đang dùng ở mục (d) và (e), và đó cũng là số liệu của bản paper hiện tại.
+> Mục (b) còn bị ảnh hưởng bởi hai lỗi đã sửa: `num_ctx=2048` cắt mất đầu prompt, và B1, B2, B6, CAG-DBN truy xuất bằng TF-IDF thay vì `bge-m3` như B4, B8.
+
 #### (a) Toàn bộ tập giữ nguyên năm 2025 (284 BN, 1.227 ngày-BN — Neo4j 103 đơn vị `3848/QĐ-BYT` + `bge-m3` 1024d + `B8: GBDT + Prediction-Guided RAG`)
 *(File kết quả: `outputs/med_dengue_byt3848_benchmark.json` & `outputs/med_dengue_supplemental.json`)*
 
@@ -322,6 +343,52 @@ Hai miền được chọn có đặc thù hoàn toàn đối lập để chứn
   - **Cơ chế xử lý khi bất đồng:** (i) *Lâm sàng có bác sĩ:* Hiển thị thẻ chẩn đoán phân biệt kép (Dual-Hypothesis Card, độ phủ nhãn thật `90.7%`); (ii) *Tự động không có bác sĩ:* Tổ hợp tuyến tính hiệu chuẩn trên Val 2024 ($w_{\text{DBN}}=0.30$) cải thiện Brier toàn cục `100%` dữ liệu của `B7` từ `0.285 -> 0.276` (`Acc = 80.8%`).
 - **Per-Class F1, Bootstrap 95% CI & Latency phần cứng (i7-12700H + RTX 4060):** Trên lớp khuyết xét nghiệm `Severe_Organ_Hemorrhage`, `Proposed_CAGDBN` đạt **`F1 = 0.621` (`+29.5 pp` so với Static BN `0.326`)**; độ trễ suy luận phân tách gồm `0.12 ms` lọc 2T-DBN, `2.95–3.72 ms` suy luận đồ thị + LOO + EA, `6.34 ms` kèm truy xuất vector+graph, và `~2.1 s/ca` sinh lời giải thích qua `Llama-3.1-8B` (nhanh hơn `B6_ToG` `13.1 s/ca` hơn `6×`).
 - **Biểu đồ & LaTeX Paper:** Đã xuất PDF/PNG vector tại `paper/figures/calibration_and_trajectory.pdf` và nhúng trực tiếp TikZ vector vào `paper/main.tex`.
+
+#### (d) Mô hình hiện tại, có bộ nhớ thời gian ($\gamma_{\max}=0.65$, $\varepsilon_{\max}=1.5$)
+
+**Toàn bộ Test 2025** (284 BN, 1.227 ngày; `outputs/med_dengue_byt3848_benchmark.json`, `outputs/med_dengue_strict_rx_baselines.json`):
+
+| Phương pháp | Acc ↑ | Macro-F1 ↑ | Brier ↓ | ECE ↓ | Path MRR ↑ | GT-Ev@1 ↑ | Brier − CAG-DBN [95% CI] |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `B4_StaticBayesianGraphRAG` | 0.701 | 0.641 | 0.445 | 0.105 | 0.867 | 0.694 | +0.162 [+0.132, +0.194] |
+| CAG-DBN bản cũ | 0.742 | 0.721 | 0.377 | 0.046 | 0.893 | 0.738 | +0.094 [+0.075, +0.114] |
+| **CAG-DBN hiện tại** | **0.817** | **0.783** | **0.283** | **0.038** | **0.917** | **0.812** | — |
+| GBDT một ngày (B7) | 0.804 | 0.781 | 0.285 | 0.026 | — | — | +0.002 [−0.030, +0.033] |
+| Logistic có lịch sử | 0.841 | 0.806 | 0.238 | 0.019 | — | — | −0.046 [−0.067, −0.025] |
+| GBDT có lịch sử | 0.852 | 0.822 | 0.233 | 0.029 | — | — | −0.050 [−0.079, −0.023] |
+
+CAG-DBN ngang GBDT một ngày nhưng vẫn kém có ý nghĩa thống kê so với hai mô hình ML có lịch sử.
+
+**60 ca phân tầng với `llama3.1:8b`** (`num_ctx=8192`, `num_predict=1200`, bộ kiểm tra trung thực đã sửa): Acc 0.833, E2E-Proxy 81.7% [71.7, 91.7], không có ca nào bị gắn cờ ảo giác. So với B4 (E2E 61.7%): McNemar `p = 0.002`. So với B8 (E2E 81.7%): `p = 1.0`. So với B2 (E2E 31.7%): `p < 0.001`. B6 chỉ đạt Acc 0.250. Vậy trace nhân quả chưa cho lợi thế nào so với GBDT + RAG (B8). Thời gian sinh lời giải thích: 11.2 giây/ca, chậm hơn B6 (7.3 giây/ca). Bảng tổng hợp: `scripts/run_llm_summary.py` → `outputs/med_dengue_llm_summary.json`.
+
+**Step 7:** GBDT sai 54.1% khi bị gắn cờ bất đồng (268 ngày) và 9.9% khi hai mô hình đồng ý.
+
+**Chặn KL khi số đo bị sai** (`scripts/run_kl_noise_test.py`; Brier trên Test, trung bình 3 lần tạo nhiễu):
+
+| Dữ liệu | Không chặn | $\varepsilon=1.5$ | $\varepsilon=0.5$ | Không chặn, $\gamma=0.5$ |
+| :--- | :---: | :---: | :---: | :---: |
+| Sạch | 0.283 | 0.283 | 0.290 | 0.290 |
+| 10% / 30% giá trị sai | 0.326 / 0.426 | 0.326 / 0.425 | 0.328 / 0.415 | 0.328 / 0.411 |
+| 10% / 30% ngày lẫn số đo bệnh nhân khác | 0.315 / 0.372 | 0.315 / 0.371 | 0.316 / 0.363 | 0.318 / 0.367 |
+| 10% / 30% ngày sai ngược với nhãn thật | 0.343 / 0.447 | 0.343 / 0.447 | 0.333 / 0.420 | 0.340 / 0.429 |
+
+$\varepsilon=1.5$ chỉ can thiệp ở 0–2% số ngày nên gần như không có tác dụng. $\varepsilon=0.5$ bảo vệ khi nhiễu nặng, đổi lại Brier trên dữ liệu sạch tăng 0.006; nó chỉ hơn cách hạ $\gamma$ một cách có ý nghĩa ở loại nhiễu sai ngược (trường hợp xấu nhất, vì dùng nhãn thật để tạo nhiễu).
+
+#### (e) Thay đổi đột ngột và lớp cảnh báo đỏ (`scripts/run_sudden_change_eval.py`)
+
+**Sốc bắt đầu sau ngày đầu có dữ liệu** (1.209/1.225 bệnh nhân sốc của 2022–2024 đã sốc ngay ngày đầu). Ô ghi số ca được báo; trong ngoặc là số ca mà ngày hôm trước chưa báo.
+
+| | Train (12 ca) | Val (4 ca) | Test (2 ca) | Ngày báo nhầm trên Test |
+| :--- | :---: | :---: | :---: | :---: |
+| CAG-DBN hiện tại | 2 (0) | 0 (0) | 0 (0) | 3/150 |
+| CAG-DBN bản cũ | 9 (3) | 2 (0) | 2 (0) | 25/150 |
+| Cảnh báo sốc (huyết áp hoặc `SHOCK_WATCH`) | 9 (9) | 2 (0) | 1 (1) | 29/150 |
+
+Phần lớn ca bản cũ "bắt được" là báo nhầm từ hôm trước kéo sang. Bản hiện tại xếp hạng nguy cơ tốt tương đương (AUC kiểm định chéo 0.922 so với 0.911) nhưng xác suất hiếm khi vượt các lớp khác. Tăng $\gamma_{\max}$ hoặc bỏ giới hạn KL không thêm ca bắt mới nào, nên phần sửa nằm ở ngưỡng theo dõi, không nằm ở DBN. Số ca quá ít để kết luận chắc chắn.
+
+**Tải cảnh báo trên Test:** cảnh báo đỏ ở 390/1.227 ngày (287 ngày có suy hô hấp), cảnh báo đỏ mới ở 177 ngày. Có 13 ngày (11 bệnh nhân) mô hình báo ổn định trong khi có cảnh báo đỏ; ở 6 ngày trong số đó nhãn cũng ghi ổn định.
+
+**14 ca giả lập** (yên hai ngày rồi thay đổi đột ngột): cảnh báo bật ngay ngày đầu ở 14/14 ca; riêng DBN chỉ rời trạng thái ổn định ở 1/14 ca.
 
 ### 3. Các việc tiếp theo (Roadmap mở rộng tùy chọn)
 - [x] **Chốt model Ollama mặc định (`llama3.1:8b`)**, chuẩn hóa & Val-tune `B5_CAGFuzzy`, bổ sung `GT-Ev@1 / GT-Rec@K`, và hoàn tất đánh giá Live `llama3.1:8b` + Trục 5 trên 60 ca phân tầng 2025.

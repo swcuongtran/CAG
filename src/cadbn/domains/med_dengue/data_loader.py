@@ -46,6 +46,191 @@ def _clean_gcs(series: pd.Series) -> pd.Series:
     return series.map(_parse)
 
 
+def discretize_dengue_labs(df: pd.DataFrame) -> pd.DataFrame:
+    """Map raw labs/vitals to the 3848/QĐ-BYT states of the four continuous-valued observed nodes.
+
+    Single source of truth for these thresholds: the loader, the synthetic generator and the
+    sensor-noise experiment must all call it. Needs HCT_raw, HCT_delta_raw, PLT_raw, PP_raw,
+    PULSE_raw, SBP_raw, AST_ALT_max_raw plus the per-patient HCT_baseline and SBP_hypotension_cutoff.
+    """
+    out = pd.DataFrame(index=df.index)
+
+    # 1. Hemoconcentration_HCT:
+    #    - High_Rising: >= 18% above sex/age baseline (or >= baseline + 4 with acute rising delta >= 2%)
+    #    - Elevated   : above sex/age warning cutoff (>=40% female/child, >=45% adult male) or rising >= 3%
+    #    - Normal_Or_Drop: normal, hemodiluted, or dropping
+    hct = df["HCT_raw"]
+    dhct = df["HCT_delta_raw"]
+    hct_base = df["HCT_baseline"]
+    out["Hemoconcentration_HCT"] = np.where(
+        hct.isna(),
+        "__MISSING__",
+        np.where(
+            (hct >= hct_base * 1.18) | ((hct >= hct_base + 4.0) & (dhct >= 2.0)),
+            "High_Rising",
+            np.where((hct >= hct_base + 2.0) | (dhct >= 3.0), "Elevated", "Normal_Or_Drop"),
+        ),
+    )
+
+    # 2. Thrombocytopenia_PLT: Severe (<20 G/L), Moderate (20-50 G/L, Sec. 3.5 & 4.1.3), Mild_Normal (>50 G/L)
+    plt_val = df["PLT_raw"]
+    out["Thrombocytopenia_PLT"] = np.where(
+        plt_val.isna(),
+        "__MISSING__",
+        np.where(plt_val < 20.0, "Severe", np.where(plt_val <= 50.0, "Moderate", "Mild_Normal")),
+    )
+
+    # 3. Hemodynamic_Instability (3848/QĐ-BYT Sec. 2.1.1.2 p. 13, Sec. 3.2.1.4 p. 18, Sec. 3.3.1.2 p. 19):
+    #    - Shock_Signs: Narrow pulse pressure <= 20 mmHg, or pediatric/adult hypotension (SBP < 70+2*age for <10y, < 90 for >=10y), or HR >= 120
+    #    - Borderline : Early narrowing 20 < PP <= 25 mmHg (Sec. 3.2.1.4), or borderline SBP < 95, or tachycardia HR >= 100
+    #    - Stable     : PP > 25 mmHg (e.g. normal 110/80 -> PP=30 is Stable!) and normal SBP/HR
+    pp = df["PP_raw"]
+    sbp = df["SBP_raw"]
+    hr = df["PULSE_raw"]
+    sbp_cutoff = df["SBP_hypotension_cutoff"]
+    out["Hemodynamic_Instability"] = np.where(
+        (pp <= 20.0) | (sbp < sbp_cutoff) | (hr >= 120.0),
+        "Shock_Signs",
+        np.where((pp <= 25.0) | (sbp < sbp_cutoff + 5.0) | (hr >= 100.0), "Borderline", "Stable"),
+    )
+
+    # 4. AST_ALT_Spike (Exact 3848/QĐ-BYT Sec. 2.3 p. 15 & Sec. 4.6.2 p. 36; MNAR native marginalization):
+    #    - Normal_Mild_lt400: < 400 U/L
+    #    - Warning_400_999  : 400 - < 1000 U/L (Warning sign / Moderate liver injury)
+    #    - Severe_ge1000    : >= 1000 U/L (Severe Dengue organ failure criterion)
+    ast_alt = df["AST_ALT_max_raw"]
+    out["AST_ALT_Spike"] = np.where(
+        ast_alt.isna(),
+        "__MISSING__",
+        np.where(
+            ast_alt >= 1000.0,
+            "Severe_ge1000",
+            np.where(ast_alt >= 400.0, "Warning_400_999", "Normal_Mild_lt400"),
+        ),
+    )
+    return out
+
+
+SAFETY_LAB_COLUMNS = ("TQINR", "PHDM", "HCO3DM", "Duong huyet", "NA", "CA")
+SAFETY_SIGN_COLUMNS = ("Bứt rứt", "Co giật", "Dấu TKKT")
+
+
+def dengue_safety_signals(df: pd.DataFrame) -> pd.DataFrame:
+    """Inputs of the guideline red alerts (`sig_*` columns); same-day and earlier values only.
+
+    Needs SUBJID, day, Bleeding_Manifestation and the *_raw vitals and labs. Hospital columns that are absent or
+    not measured give NaN. Values outside the possible range are typing errors and become NaN too. The DBN does
+    not use any of these columns.
+    """
+    def num(col: str, low: float = -np.inf, high: float = np.inf) -> pd.Series:
+        v = pd.to_numeric(df[col], errors="coerce") if col in df.columns else pd.Series(np.nan, index=df.index)
+        return v.astype(float).where((v >= low) & (v <= high))
+
+    def yes(*cols: str) -> pd.Series:
+        """1/0 for any 'yes' among the recorded columns, NaN when none of them was recorded."""
+        found = [c for c in cols if c in df.columns]
+        if not found:
+            return pd.Series(np.nan, index=df.index)
+        any_yes = np.logical_or.reduce([_yes_mask(df[c]) for c in found])
+        return pd.Series(any_yes, index=df.index).astype(float).where(df[found].notna().any(axis=1))
+
+    out = pd.DataFrame(index=df.index)
+    out["sig_pulse_pressure"] = num("PP_raw", 0, 200)
+    out["sig_sbp"] = num("SBP_raw", 20, 300)
+    out["sig_sbp_cutoff"] = num("SBP_hypotension_cutoff")
+    out["sig_hct"] = num("HCT_raw", 10, 70)
+    earlier_max = out["sig_hct"].groupby(df["SUBJID"]).transform(lambda x: x.cummax().ffill().shift(1))
+    out["sig_hct_drop"] = 1.0 - out["sig_hct"] / earlier_max
+    out["sig_severe_bleeding"] = (df["Bleeding_Manifestation"] == "Severe_Bleeding").astype(float)
+    out["sig_ast_alt"] = num("AST_ALT_max_raw", 0)
+    out["sig_jaundice"] = yes("Vàng da")
+    out["sig_inr"] = num("TQINR", 0.5, 15)  # larger values are prothrombin seconds
+    out["sig_gcs"] = num("GCS_num", 3, 15)
+    out["sig_seizure_or_focal"] = yes("Co giật", "Dấu TKKT")
+    out["sig_restless"] = yes("Bứt rứt")
+    out["sig_respiratory_failure"] = yes("Suy hô hấp")
+    out["sig_lactate"] = num("LACTATEDMTM", 0)
+    out["sig_ph"] = num("PHDM", 6.5, 8)
+    out["sig_hco3"] = num("HCO3DM", 0)
+    glucose = num("Duong huyet", 0.5)
+    out["sig_glucose"] = glucose.where(glucose >= 25, glucose * 18.0)  # values below 25 were entered in mmol/L
+    out["sig_is_child"] = (num("Tuổi") < 16).astype(float) if "Tuổi" in df.columns else np.nan
+    out["sig_sodium"] = num("NA", 90, 200)
+    out["sig_ionized_calcium"] = num("CA", 0.2)
+
+    # KDIGO 2012: rise within 48 hours, and ratio to the lowest value of the previous 7 days (creatinine in µmol/L)
+    creatinine = num("CREATININ", 1)
+    rise, ratio = (pd.Series(np.nan, index=df.index) for _ in range(2))
+    for _, rows in creatinine.dropna().groupby(df["SUBJID"]):
+        for idx, value in rows.items():
+            age = df.at[idx, "day"] - df.loc[rows.index, "day"]
+            last_2, last_7 = rows[(age >= 1) & (age <= 2)], rows[(age >= 1) & (age <= 7)]
+            if len(last_2):
+                rise.at[idx] = value - last_2.min()
+            if len(last_7):
+                ratio.at[idx] = value / last_7.min()
+    out["sig_creatinine_rise_48h"], out["sig_creatinine_ratio_7d"] = rise, ratio
+    return out
+
+
+LABEL_MODES = ("paper", "strict_rx_discharge_liver", "strict_rx")
+
+
+def any_previous_day(flag: pd.Series, subject: pd.Series) -> np.ndarray:
+    """'True' where the flag held on an earlier row of the same subject (rows must be in day order)."""
+    flag = flag.astype(int)
+    return np.where(flag.groupby(subject).cumsum() - flag > 0, "True", "False")
+
+
+def dengue_reference_labels(signals: pd.DataFrame, label_mode: str = "paper") -> pd.DataFrame:
+    """Build the four daily reference roots, the 4-class state and the dominant root.
+
+    Label modes:
+    - "paper": Eq. (gt_labels), i.e. orders plus discharge diagnoses combined with bedside signs.
+    - "strict_rx_discharge_liver": drops the bedside fallback clauses for overload and bleeding, but
+      keeps severe liver injury, which only the discharge summary records.
+    - "strict_rx": current-day orders only. No order defines liver injury, so that root is never active.
+    """
+    if label_mode not in LABEL_MODES:
+        raise ValueError(f"Unknown label_mode '{label_mode}'; expected one of {LABEL_MODES}.")
+
+    day = signals["day"]
+    shock = signals["shock_rx"].astype(bool)
+    overload = signals["diuretic_rx"].astype(bool)
+    bleed = signals["bleed_rx"].astype(bool)
+    # Discharge-confirmed severe liver injury, active from one day before its onset (or throughout if unknown)
+    liver = signals["discharge_liver"].astype(bool) & (
+        signals["liver_onset"].isna() | (day >= signals["liver_onset"] - 1)
+    )
+    if label_mode == "paper":
+        overload = overload | (signals["discharge_overload"].astype(bool) & signals["resp_distress"].astype(bool) & ~shock)
+        bleed = bleed | (
+            signals["discharge_bleed"].astype(bool)
+            & (signals["bleed_onset"].isna() | (day >= signals["bleed_onset"] - 1))
+            & signals["bleeding_sign"].astype(bool)
+        )
+    elif label_mode == "strict_rx":
+        liver = pd.Series(False, index=signals.index)
+
+    out = pd.DataFrame(index=signals.index)
+    out["Plasma_Leakage_Shock"] = np.where(shock, "True", "False")
+    out["Fluid_Overload"] = np.where(overload, "True", "False")
+    out["Severe_Liver_Injury"] = np.where(liver, "True", "False")
+    out["Hemorrhagic_Risk"] = np.where(bleed, "True", "False")
+    # Mutually exclusive primary clinical severity state & dominant causal root
+    out["Clinical_Severity_State"] = np.select(
+        [shock, overload, liver | bleed],
+        ["Shock_Active", "Fluid_Overload_State", "Severe_Organ_Hemorrhage"],
+        "Stable_Recovery",
+    )
+    out["gt_root_cause"] = np.select(
+        [shock, overload, liver, bleed],
+        ["Plasma_Leakage_Shock", "Fluid_Overload", "Severe_Liver_Injury", "Hemorrhagic_Risk"],
+        "None",
+    )
+    return out
+
+
 def load_meddataset_splits(
     med_dir: str | Path = "MEDdataset",
     anonymize_ids: bool = True,
@@ -53,8 +238,13 @@ def load_meddataset_splits(
     val_years: Tuple[int, ...] = (2024,),
     test_years: Tuple[int, ...] = (2025,),
     min_days_per_patient: int = 2,
+    label_mode: str = "paper",
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Load real MEDdataset .xls cohort into leakage-free Train / Val / Test DataFrames."""
+    """Load real MEDdataset .xls cohort into leakage-free Train / Val / Test DataFrames.
+
+    See `dengue_reference_labels` for `label_mode`. Both strict modes also derive
+    Prior_Shock_Resuscitation from earlier days' vital signs instead of earlier shock orders.
+    """
     root = Path(med_dir)
     if not root.exists():
         raise FileNotFoundError(f"MEDdataset directory not found: {root}")
@@ -104,12 +294,12 @@ def load_meddataset_splits(
     rx_all = _concat_periods(["Rx 10 ngày đầu.xls", "Rx N11-20.xls", "Rx từ N21.xls"])
 
     # Keep only columns needed from each table to avoid naming collisions
-    cls_keep = [c for c in ["SUBJID", "day", "HCT", "PLT", "WBC", "AST", "ALT", "CREATININ", "LACTATEDMTM"] if c in cls_all.columns]
+    cls_keep = [c for c in ["SUBJID", "day", "HCT", "PLT", "WBC", "AST", "ALT", "CREATININ", "LACTATEDMTM", *SAFETY_LAB_COLUMNS] if c in cls_all.columns]
     ls_keep = [
         c for c in [
             "SUBJID", "day", "Sốt", "PULSE", "SBP", "DBP", "BREATH",
             "Đau bụng", "Chảy máu", "Ói ra máu", "Tiêu ra máu", "Tiểu máu",
-            "Suy hô hấp", "TDMP", "TDMB", "Gan to", "Vàng da", "GCS",
+            "Suy hô hấp", "TDMP", "TDMB", "Gan to", "Vàng da", "GCS", *SAFETY_SIGN_COLUMNS,
         ] if c in ls_all.columns
     ]
     rx_keep = [c for c in ["SUBJID", "day", "Sốc SXHD", "XH", "Lợi tiểu", "Hô hấp", "Vận mạch", "Kháng sinh"] if c in rx_all.columns]
@@ -147,6 +337,7 @@ def load_meddataset_splits(
     merged["PLT_raw"] = merged["PLT"]
     merged["PP_raw"] = merged["pulse_pressure"]
     merged["PULSE_raw"] = merged["PULSE"]
+    merged["SBP_raw"] = merged["SBP"]
     merged["AST_ALT_max_raw"] = np.fmax(merged["AST"], merged["ALT"])
 
     # ---- Context Variables M_t (100% causal, zero future leakage, exact 3848/QĐ-BYT Sec. 1) ----
@@ -160,8 +351,7 @@ def load_meddataset_splits(
 
     # Strictly causal Prior_Shock_Resuscitation: whether patient had Sốc SXHD on ANY PREVIOUS day (< t)
     shock_day = _yes_mask(merged["Sốc SXHD"])
-    prior_shock_cumsum = shock_day.groupby(merged["SUBJID"]).cumsum() - shock_day.astype(int)
-    merged["Prior_Shock_Resuscitation"] = np.where(prior_shock_cumsum > 0, "True", "False")
+    merged["Prior_Shock_Resuscitation"] = any_previous_day(shock_day, merged["SUBJID"])
 
     # ---- Clinical Observed Nodes O_t (Exact 3848/QĐ-BYT clinical & age/sex definitions) ----
     # Age & sex helpers for 3848/QĐ-BYT baseline Hematocrit (Sec. 3.3.2 p. 23 & App. 17 p. 88:
@@ -170,69 +360,25 @@ def load_meddataset_splits(
     sex_str = merged.get("SEX", pd.Series("", index=merged.index)).astype(str).str.strip().str.upper()
     is_female = sex_str.isin(["F", "FEMALE", "NỮ", "NU", "2", "0"])
     is_child_lt15 = age_num < 15.0
-    hct_base = np.where(is_child_lt15 | is_female, 38.0, 43.0)
+    merged["HCT_baseline"] = np.where(is_child_lt15 | is_female, 38.0, 43.0)
+    merged["SBP_hypotension_cutoff"] = np.where(age_num < 10.0, 70.0 + 2.0 * age_num, 90.0)
 
-    # 1. Hemoconcentration_HCT:
-    #    - High_Rising: >= 20% above sex/age baseline (or >=14% with acute rising delta >= 2%)
-    #    - Elevated   : above sex/age warning cutoff (>=40% female/child, >=45% adult male) or rising >= 3%
-    #    - Normal_Or_Drop: normal, hemodiluted, or dropping (<=35%)
-    hct = merged["HCT"]
-    dhct = merged["HCT_delta"]
-    merged["Hemoconcentration_HCT"] = np.where(
-        hct.isna(),
-        "__MISSING__",
-        np.where(
-            (hct >= hct_base * 1.18) | ((hct >= hct_base + 4.0) & (dhct >= 2.0)),
-            "High_Rising",
-            np.where((hct >= hct_base + 2.0) | (dhct >= 3.0), "Elevated", "Normal_Or_Drop"),
-        ),
-    )
+    # Hemoconcentration_HCT, Thrombocytopenia_PLT, Hemodynamic_Instability, AST_ALT_Spike
+    labs = discretize_dengue_labs(merged)
+    merged[labs.columns] = labs
+    if label_mode != "paper":
+        merged["Prior_Shock_Resuscitation"] = any_previous_day(
+            merged["Hemodynamic_Instability"] == "Shock_Signs", merged["SUBJID"]
+        )
 
-    # 2. Thrombocytopenia_PLT: Severe (<20 G/L), Moderate (20-50 G/L, Sec. 3.5 & 4.1.3), Mild_Normal (>50 G/L)
-    plt_val = merged["PLT"]
-    merged["Thrombocytopenia_PLT"] = np.where(
-        plt_val.isna(),
-        "__MISSING__",
-        np.where(plt_val < 20.0, "Severe", np.where(plt_val <= 50.0, "Moderate", "Mild_Normal")),
-    )
-
-    # 3. Hemodynamic_Instability (3848/QĐ-BYT Sec. 2.1.1.2 p. 13, Sec. 3.2.1.4 p. 18, Sec. 3.3.1.2 p. 19):
-    #    - Shock_Signs: Narrow pulse pressure <= 20 mmHg, or pediatric/adult hypotension (SBP < 70+2*age for <10y, < 90 for >=10y), or HR >= 120
-    #    - Borderline : Early narrowing 20 < PP <= 25 mmHg (Sec. 3.2.1.4), or borderline SBP < 95, or tachycardia HR >= 100
-    #    - Stable     : PP > 25 mmHg (e.g. normal 110/80 -> PP=30 is Stable!) and normal SBP/HR
-    pp = merged["pulse_pressure"]
-    sbp = merged["SBP"]
-    hr = merged["PULSE"]
-    sbp_hypotension_cutoff = np.where(age_num < 10.0, 70.0 + 2.0 * age_num, 90.0)
-    merged["Hemodynamic_Instability"] = np.where(
-        (pp <= 20.0) | (sbp < sbp_hypotension_cutoff) | (hr >= 120.0),
-        "Shock_Signs",
-        np.where((pp <= 25.0) | (sbp < sbp_hypotension_cutoff + 5.0) | (hr >= 100.0), "Borderline", "Stable"),
-    )
-
-    # 4. Effusion_Resp_Distress: Resp_Distress (Suy hô hấp=Y or tachypnea), Effusion_Only (TDMP or TDMB), None
+    # Effusion_Resp_Distress: Resp_Distress (Suy hô hấp=Y or tachypnea), Effusion_Only (TDMP or TDMB), None
     resp = _yes_mask(merged["Suy hô hấp"]) | (merged["BREATH"] >= 24.0)
     eff = _yes_mask(merged["TDMP"]) | _yes_mask(merged["TDMB"])
     merged["Effusion_Resp_Distress"] = np.where(
         resp, "Resp_Distress", np.where(eff, "Effusion_Only", "None")
     )
 
-    # 5. AST_ALT_Spike (Exact 3848/QĐ-BYT Sec. 2.3 p. 15 & Sec. 4.6.2 p. 36; MNAR native marginalization):
-    #    - Normal_Mild_lt400: < 400 U/L
-    #    - Warning_400_999  : 400 - < 1000 U/L (Warning sign / Moderate liver injury)
-    #    - Severe_ge1000    : >= 1000 U/L (Severe Dengue organ failure criterion)
-    ast_alt = merged["AST_ALT_max_raw"]
-    merged["AST_ALT_Spike"] = np.where(
-        ast_alt.isna(),
-        "__MISSING__",
-        np.where(
-            ast_alt >= 1000.0,
-            "Severe_ge1000",
-            np.where(ast_alt >= 400.0, "Warning_400_999", "Normal_Mild_lt400"),
-        ),
-    )
-
-    # 6. Hepatomegaly_AbdomPain: Severe_Both (Gan to & Đau bụng, or Vàng da), Single_Sign (either), None
+    # Hepatomegaly_AbdomPain: Severe_Both (Gan to & Đau bụng, or Vàng da), Single_Sign (either), None
     gan_to = _yes_mask(merged["Gan to"])
     dau_bung = _yes_mask(merged["Đau bụng"])
     vang_da = _yes_mask(merged["Vàng da"]) if "Vàng da" in merged.columns else pd.Series(False, index=merged.index)
@@ -242,7 +388,7 @@ def load_meddataset_splits(
         np.where(gan_to | dau_bung, "Single_Sign", "None"),
     )
 
-    # 7. Bleeding_Manifestation: Severe_Bleeding (Ói/Tiêu/Tiểu máu), Mucosal_Mild (Chảy máu=Y), None
+    # Bleeding_Manifestation: Severe_Bleeding (Ói/Tiêu/Tiểu máu), Mucosal_Mild (Chảy máu=Y), None
     sev_bleed_obs = (
         _yes_mask(merged["Ói ra máu"])
         | _yes_mask(merged["Tiêu ra máu"])
@@ -253,46 +399,28 @@ def load_meddataset_splits(
         sev_bleed_obs, "Severe_Bleeding", np.where(mild_bleed_obs, "Mucosal_Mild", "None")
     )
 
+    # Inputs of the guideline red alerts, kept apart from the DBN's observations
+    signals_for_alerts = dengue_safety_signals(merged)
+    merged[signals_for_alerts.columns] = signals_for_alerts
+
     # ---- Ground-Truth Latent Causes & Daily Clinical Severity State ----
-    # Note: Uses independent clinical event/treatment/discharge annotations (NOT input thresholds!)
-    diuretic_day = _yes_mask(merged["Lợi tiểu"])
-    qtd_patient = _yes_mask(merged["Qua tai dich"])
-    overload_day = diuretic_day | (qtd_patient & resp & (~shock_day))
-
-    gan_nang_pt = _yes_mask(merged["Gan nặng"])
-    gan_onset = pd.to_numeric(merged.get("Ngày benh gan"), errors="coerce")
-    # Clinician-confirmed severe liver injury active around/after onset (or confirmed hepatotoxicity)
-    liver_day = gan_nang_pt & (gan_onset.isna() | (merged["day"] >= gan_onset - 1))
-
-    xh_rx_day = _yes_mask(merged["XH"])
-    xh_nang_pt = _yes_mask(merged.get("Xuất huyết nặng", pd.Series("N", index=merged.index)))
-    xh_onset = pd.to_numeric(merged.get("Ngày benh XH"), errors="coerce")
-    bleed_day = xh_rx_day | (xh_nang_pt & (xh_onset.isna() | (merged["day"] >= xh_onset - 1)) & (sev_bleed_obs | mild_bleed_obs))
-
-    merged["Plasma_Leakage_Shock"] = np.where(shock_day, "True", "False")
-    merged["Fluid_Overload"] = np.where(overload_day, "True", "False")
-    merged["Severe_Liver_Injury"] = np.where(liver_day, "True", "False")
-    merged["Hemorrhagic_Risk"] = np.where(bleed_day, "True", "False")
-
-    # Mutually exclusive primary clinical severity state & dominant causal root
-    merged["Clinical_Severity_State"] = np.where(
-        shock_day,
-        "Shock_Active",
-        np.where(
-            overload_day,
-            "Fluid_Overload_State",
-            np.where(liver_day | bleed_day, "Severe_Organ_Hemorrhage", "Stable_Recovery"),
-        ),
+    signals = pd.DataFrame(
+        {
+            "day": merged["day"],
+            "shock_rx": shock_day,
+            "diuretic_rx": _yes_mask(merged["Lợi tiểu"]),
+            "bleed_rx": _yes_mask(merged["XH"]),
+            "discharge_overload": _yes_mask(merged["Qua tai dich"]),
+            "discharge_liver": _yes_mask(merged["Gan nặng"]),
+            "liver_onset": pd.to_numeric(merged.get("Ngày benh gan"), errors="coerce"),
+            "discharge_bleed": _yes_mask(merged.get("Xuất huyết nặng", pd.Series("N", index=merged.index))),
+            "bleed_onset": pd.to_numeric(merged.get("Ngày benh XH"), errors="coerce"),
+            "resp_distress": resp,
+            "bleeding_sign": sev_bleed_obs | mild_bleed_obs,
+        }
     )
-    merged["gt_root_cause"] = np.where(
-        shock_day,
-        "Plasma_Leakage_Shock",
-        np.where(
-            overload_day,
-            "Fluid_Overload",
-            np.where(liver_day, "Severe_Liver_Injury", np.where(bleed_day, "Hemorrhagic_Risk", "None")),
-        ),
-    )
+    labels = dengue_reference_labels(signals, label_mode)
+    merged[labels.columns] = labels
 
     # Anonymize patient IDs and drop raw PII/date columns
     merged["entity_id"] = merged["SUBJID"].map(_anonymize_id) if anonymize_ids else merged["SUBJID"]
@@ -304,8 +432,10 @@ def load_meddataset_splits(
         "Hemoconcentration_HCT", "Thrombocytopenia_PLT", "Hemodynamic_Instability",
         "Effusion_Resp_Distress", "AST_ALT_Spike", "Hepatomegaly_AbdomPain", "Bleeding_Manifestation",
         "HCT_raw", "HCT_delta_raw", "PLT_raw", "PP_raw", "PULSE_raw", "AST_ALT_max_raw",
+        "SBP_raw", "HCT_baseline", "SBP_hypotension_cutoff",
         "Plasma_Leakage_Shock", "Fluid_Overload", "Severe_Liver_Injury", "Hemorrhagic_Risk",
         "Clinical_Severity_State", "gt_root_cause",
+        *signals_for_alerts.columns,
     ]
     clean_df = merged[final_cols].copy()
 
@@ -353,13 +483,8 @@ def generate_synthetic_dengue_splits(
             pulse = (122.0 if (shock or bleed) else 84.0) + rng.normal(0, 6.0)
             ast = (1250.0 if liver else (480.0 if comorbid_liver else 85.0)) + rng.normal(0, 60.0)
 
-            hct_cat = "High_Rising" if hct >= 47 else ("Elevated" if hct >= 43 else "Normal_Or_Drop")
-            plt_cat = "Severe" if plt_v < 20 else ("Moderate" if plt_v <= 50 else "Mild_Normal")
-            hemo_cat = "Shock_Signs" if (pp <= 20 or pulse >= 120) else ("Borderline" if (pp <= 25 or pulse >= 100) else "Stable")
             resp_cat = "Resp_Distress" if overload else ("Effusion_Only" if shock else "None")
-            ast_cat = "__MISSING__" if (not liver and not comorbid_liver and rng.random() < 0.6) else (
-                "Severe_ge1000" if ast >= 1000 else ("Warning_400_999" if ast >= 400 else "Normal_Mild_lt400")
-            )
+            ast_missing = not liver and not comorbid_liver and rng.random() < 0.6
             hep_cat = "Severe_Both" if liver else ("Single_Sign" if (comorbid_liver or shock) else "None")
             bld_cat = "Severe_Bleeding" if bleed else ("Mucosal_Mild" if (shock and rng.random() < 0.3) else "None")
 
@@ -385,11 +510,7 @@ def generate_synthetic_dengue_splits(
                     "Illness_Phase": phase,
                     "Prior_Shock_Resuscitation": "True" if prior_resus else "False",
                     "Baseline_Liver_Comorbidity": "True" if comorbid_liver else "False",
-                    "Hemoconcentration_HCT": hct_cat,
-                    "Thrombocytopenia_PLT": plt_cat,
-                    "Hemodynamic_Instability": hemo_cat,
                     "Effusion_Resp_Distress": resp_cat,
-                    "AST_ALT_Spike": ast_cat,
                     "Hepatomegaly_AbdomPain": hep_cat,
                     "Bleeding_Manifestation": bld_cat,
                     "HCT_raw": float(hct),
@@ -397,7 +518,10 @@ def generate_synthetic_dengue_splits(
                     "PLT_raw": float(max(5.0, plt_v)),
                     "PP_raw": float(max(10.0, pp)),
                     "PULSE_raw": float(pulse),
-                    "AST_ALT_max_raw": float(max(20.0, ast)),
+                    "AST_ALT_max_raw": float("nan") if ast_missing else float(max(20.0, ast)),
+                    "SBP_raw": 110.0,
+                    "HCT_baseline": 43.0,
+                    "SBP_hypotension_cutoff": 90.0,
                     "Plasma_Leakage_Shock": "True" if shock else "False",
                     "Fluid_Overload": "True" if overload else "False",
                     "Severe_Liver_Injury": "True" if liver else "False",
@@ -410,6 +534,8 @@ def generate_synthetic_dengue_splits(
                 had_shock = True
 
     df = pd.DataFrame(rows)
+    df = df.join(discretize_dengue_labs(df))
+    df = df.join(dengue_safety_signals(df.rename(columns={"entity_id": "SUBJID", "t": "day"})))
     return (
         df[df["admit_year"] == 2022].reset_index(drop=True),
         df[df["admit_year"] == 2024].reset_index(drop=True),

@@ -14,7 +14,7 @@ from cadbn.core.discretizer import LeakageFreeDiscretizer
 from cadbn.domains import MedDenguePlugin
 from cadbn.evaluation.llm_eval import run_live_llm_axis5_benchmark
 from cadbn.llm.ollama_client import OllamaClient
-from cadbn.rag.retriever import PathGuidedRetriever
+from cadbn.rag.retriever import build_domain_retriever
 
 
 def main() -> None:
@@ -37,8 +37,9 @@ def main() -> None:
     learned_dbn = plugin.build_base_dbn().fit_parameters(
         train_df, entity_col="entity_id", time_col="t", alpha=cfg.dbn.dirichlet_alpha, prior_strength=3.0
     )
-    retriever = PathGuidedRetriever(plugin.build_evidence_corpus(), tag_boost=cfg.rag.tag_boost)
     ollama = OllamaClient(cfg.ollama)
+    # Same bge-m3 retriever as B4 and B8; without an embedder it would silently rank by TF-IDF
+    retriever = build_domain_retriever(plugin, learned_dbn, cfg, ollama=ollama)
     test_seqs = plugin.df_to_sequences(test_df, discretizer)
 
     print(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional
 
 import yaml
 from pydantic import BaseModel, Field
@@ -16,7 +16,8 @@ class OllamaConfig(BaseModel):
     temperature: float = 0.0
     top_p: float = 1.0
     seed: int = 42
-    num_predict: int = 420
+    num_predict: int = 1200
+    num_ctx: int = 8192
     timeout_seconds: int = 120
     offline_fallback: bool = True
 
@@ -28,6 +29,7 @@ class DBNConfig(BaseModel):
     eps: float = Field(default=1e-6, gt=0.0)
     top_k: int = Field(default=3, ge=1)
     explaining_away_threshold: float = Field(default=0.05, ge=0.0)
+    domain_overrides: Dict[str, Dict[str, float]] = Field(default_factory=dict)
 
 
 class DisagreementConfig(BaseModel):
@@ -64,6 +66,16 @@ class CADBNConfig(BaseModel):
     rag: RAGConfig = Field(default_factory=RAGConfig)
     neo4j: Neo4jConfig = Field(default_factory=Neo4jConfig)
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
+
+    def for_domain(self, domain: str) -> "CADBNConfig":
+        """Copy of this config with `dbn.domain_overrides[domain]` applied and validated."""
+        overrides = self.dbn.domain_overrides.get(domain, {})
+        unknown = set(overrides) - (set(DBNConfig.model_fields) - {"domain_overrides"})
+        if unknown:
+            raise ValueError(f"Unknown DBN settings for domain '{domain}': {sorted(unknown)}")
+        cfg = self.model_copy(deep=True)
+        cfg.dbn = DBNConfig.model_validate({**self.dbn.model_dump(), **overrides})
+        return cfg
 
 
 def load_config(config_path: Optional[str | Path] = None) -> CADBNConfig:

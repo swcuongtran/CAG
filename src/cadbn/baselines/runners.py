@@ -54,7 +54,7 @@ class BaselineSuiteRunner:
         self.fuzzy = CAGFuzzyReasoner(dbn)
         self.retriever = retriever
         self.ollama = ollama
-        self.config = config
+        self.config = config.for_domain(domain_name)
         self.target_node = next(
             n for n in dbn.latent_nodes if dbn.nodes[n].role == NodeRole.LATENT_TARGET
         )
@@ -88,24 +88,29 @@ class BaselineSuiteRunner:
     ) -> List[MethodStepResult]:
         results: List[MethodStepResult] = []
         belief: Optional[np.ndarray] = None
+        prev_ctx: Optional[StructuredContext] = None
         for ctx in contexts:
+            prev_belief = belief
             step = self.dbn.filter_step(
-                prev_belief=belief,
+                prev_belief=prev_belief,
                 context=ctx,
                 gamma_max=self.config.dbn.gamma_max,
                 kl_max=self.config.dbn.kl_max,
+                prev_context=prev_ctx,
             )
             belief = step.posterior_belief
             paths = self.reasoner.extract_top_k_paths(belief, top_k=self.config.dbn.top_k)
             edges = self.reasoner.build_edge_weights(step, ctx)
             ea = self.reasoner.detect_explaining_away(
-                prev_belief=None,
+                prev_belief=prev_belief,
                 context=ctx,
                 full_step=step,
                 gamma_max=self.config.dbn.gamma_max,
                 kl_max=self.config.dbn.kl_max,
                 threshold=self.config.dbn.explaining_away_threshold,
+                prev_context=prev_ctx,
             )
+            prev_ctx = ctx
             t_probs = self.dbn.marginal_probs(belief, self.target_node)
             t_pred = max(t_probs.items(), key=lambda kv: (kv[1], kv[0]))[0]
             ev = self.retriever.retrieve_for_paths(

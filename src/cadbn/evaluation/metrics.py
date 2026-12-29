@@ -163,6 +163,8 @@ def evaluate_stability(
 
     b_clean = None
     b_pert = None
+    prev_clean = None
+    prev_pert = None
     for idx, ctx in enumerate(contexts):
         perturbed = StructuredContext(
             entity_id=ctx.entity_id,
@@ -172,8 +174,9 @@ def evaluate_stability(
             raw_features=dict(ctx.raw_features),
             irrelevant_metadata={"host_alias": f"node-{idx}", "free_text": "formatting change"},
         )
-        s_clean = dbn.filter_step(b_clean, ctx, gamma_max=gamma_max, kl_max=kl_max)
-        s_pert = dbn.filter_step(b_pert, perturbed, gamma_max=gamma_max, kl_max=kl_max)
+        s_clean = dbn.filter_step(b_clean, ctx, gamma_max=gamma_max, kl_max=kl_max, prev_context=prev_clean)
+        s_pert = dbn.filter_step(b_pert, perturbed, gamma_max=gamma_max, kl_max=kl_max, prev_context=prev_pert)
+        prev_clean, prev_pert = ctx, perturbed
         b_clean = s_clean.posterior_belief
         b_pert = s_pert.posterior_belief
 

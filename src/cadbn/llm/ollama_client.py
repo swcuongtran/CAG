@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+import warnings
 from typing import Dict, List, Optional
 
 import requests
@@ -17,6 +18,15 @@ RULES (MANDATORY):
 1. Only state facts, probabilities, causal paths, attributions, explaining-away events, disagreement flags, and evidence citations explicitly present in the provided JSON Reasoning Trace.
 2. NEVER invent new causes, sensor values, attack techniques, or external numbers not present in the JSON.
 3. Explicitly report: (a) the Top-1 causal reasoning path and its posterior probability, (b) the primary driving context signals (attributions), (c) any Explaining Away events if present, (d) the RAG evidence citations and their Support/Contradict/Unknown verdict, and (e) any Disagreement Flag with the external ML predictor.
+4. Keep the explanation concise, structured, and faithful (4-6 bullet points)."""
+
+
+# B8 has no causal trace, so it must not be asked for paths, attributions or verdicts it was never given.
+CLASSIFIER_VERBALIZER_SYSTEM_PROMPT = """You are a strict, auditable scientific verbalizer for a clinical risk classifier with guideline retrieval.
+RULES (MANDATORY):
+1. Only state facts, probabilities, observations, and guideline citations explicitly present in the provided JSON.
+2. NEVER invent new causes, sensor values, or external numbers not present in the JSON. The JSON contains no feature attributions, so do not quantify the contribution of any observation.
+3. Explicitly report: (a) the predicted state and its probability, (b) the relevant context observations, and (c) the retrieved guideline citations.
 4. Keep the explanation concise, structured, and faithful (4-6 bullet points)."""
 
 
@@ -136,11 +146,13 @@ class OllamaClient:
         system_prompt: str = "",
         json_mode: bool = False,
         num_predict: Optional[int] = None,
-        num_ctx: int = 2048,
+        num_ctx: Optional[int] = None,
         max_retries: int = 3,
     ) -> str:
         """Call Ollama /api/generate with temperature=0, fixed seed, num_ctx cap, and retry."""
         url = f"{self.config.base_url.rstrip('/')}/api/generate"
+        num_ctx = num_ctx or self.config.num_ctx
+        num_predict = num_predict or self.config.num_predict
         payload: Dict = {
             "model": self.config.model,
             "prompt": prompt,
@@ -150,7 +162,7 @@ class OllamaClient:
                 "temperature": self.config.temperature,
                 "top_p": self.config.top_p,
                 "seed": self.config.seed,
-                "num_predict": num_predict or self.config.num_predict,
+                "num_predict": num_predict,
                 "num_ctx": num_ctx,
             },
         }
@@ -165,7 +177,22 @@ class OllamaClient:
                     time.sleep(2.0 * (attempt + 1))
                     continue
                 resp.raise_for_status()
-                return str(resp.json().get("response", "")).strip()
+                data = resp.json()
+                prompt_tokens = int(data.get("prompt_eval_count") or 0)
+                if prompt_tokens + num_predict > num_ctx:
+                    # Ollama drops the overflow without an error, so the model may not see the whole prompt
+                    warnings.warn(
+                        f"Prompt ({prompt_tokens} tokens) + num_predict ({num_predict}) exceeds num_ctx ({num_ctx}).",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
+                if data.get("done_reason") == "length":
+                    warnings.warn(
+                        f"Answer cut off at num_predict ({num_predict}); its last item may be incomplete.",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
+                return str(data.get("response", "")).strip()
             except requests.RequestException as exc:
                 last_exc = exc
                 if attempt < max_retries - 1:
@@ -207,7 +234,7 @@ class OllamaClient:
         """Baseline B1: Unconstrained LLM directly given raw context JSON."""
         prompt = (
             f"Domain: {domain}\n"
-            f"Observed Context C_t:\n{json.dumps(context.model_dump(), indent=2)}\n\n"
+            f"Observed Context C_t:\n{json.dumps(context.model_dump(exclude={'safety_signals'}), indent=2)}\n\n"
             f"Classify the current target state into one of {candidate_targets} and explain your reasoning."
         )
         if not self.config.offline_fallback or self.is_model_ready():
@@ -273,7 +300,7 @@ class OllamaClient:
             ],
             "disagreement": trace.disagreement.model_dump() if trace.disagreement else None,
         }
-        return json.dumps(compact, indent=2)
+        return json.dumps(compact, indent=2, ensure_ascii=False)
 
     @staticmethod
     def _deterministic_template_verbalize(trace: StructuredReasoningTrace) -> str:

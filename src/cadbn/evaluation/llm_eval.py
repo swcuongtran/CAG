@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+import unicodedata
+from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -28,8 +29,38 @@ from cadbn.pipeline import CAGDBNPipeline
 from cadbn.rag.retriever import PathGuidedRetriever
 
 
-_NUM_RE = re.compile(r"(?<![A-Za-z0-9_])(-?\d+\.\d+)(?![A-Za-z0-9_])")
-_REF_RE = re.compile(r"\b(?:WHO-\d{4}-[A-Z]+|BYT-\d{4}-[A-Z]+|MITRE-[A-Z0-9-]+|NASA-[A-Z0-9-]+)\b")
+# A decimal number, optionally a percentage. Dotted section numbers such as 2.1.1.2 are not decimals.
+_NUM_RE = re.compile(r"(?<![\w.])(-?\d+\.\d+)(?!\w|\.\d)(\s*(?:%|percent\b))?")
+# Numbers in source text, where Vietnamese guidelines also write decimals with a comma (0,9%).
+_SOURCE_NUM_RE = re.compile(r"(?<![\w.,])\d+(?:\.\d+|,\d{1,2})(?![\w]|[.,]\d)")
+_DOC_ID_RE = re.compile(r"\b(?:WHO|BYT|MOH|PAHO|CDC|MITRE|NIST|NASA|FAA)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+_SECTION_RE = re.compile(r"(?:\b(?:M[ụu]c|Section|Sec\.)|§)\s*(\d+(?:\.\d+)*)", re.IGNORECASE)
+_APPENDIX_RE = re.compile(r"\b(?:Phụ lục|Appendix)\s*(\d+)", re.IGNORECASE)
+_SEVERE = r"(?:elevated|severe|high|raised|increased|spike|hepatitis|400|1000)"
+_AST_CLAIM_RE = re.compile(
+    rf"\b(?:AST|ALT)\b.{{0,25}}?(?<![A-Za-z]){_SEVERE}(?![A-Za-z])"
+    r"|\b(?:elevated|severe|high|raised|increased)\s+(?:serum\s+|levels?\s+of\s+)?(?:AST|ALT)\b",
+    re.IGNORECASE,
+)
+_AST_MISSING_RE = re.compile(
+    r"\b(?:missing|absent|unobserved|unmeasured|unavailable|not (?:been )?(?:ordered|measured|observed|available|tested)"
+    r"|(?:is|are|was|were|remains?|status|levels?) unknown)\b",
+    re.IGNORECASE,
+)
+
+
+def _citation_tokens(text: str) -> Set[str]:
+    """Atomic guideline citations in a text: document IDs, section numbers and appendix numbers."""
+    text = unicodedata.normalize("NFC", text)
+    tokens = {m.upper() for m in _DOC_ID_RE.findall(text)}
+    tokens |= {f"section {m}" for m in _SECTION_RE.findall(text)}
+    tokens |= {f"appendix {m}" for m in _APPENDIX_RE.findall(text)}
+    return tokens
+
+
+def _is_supported_citation(token: str, allowed: Set[str]) -> bool:
+    """Exact match, or a shortened document ID (BYT-3848 for BYT-3848-2026)."""
+    return token in allowed or any(a.startswith(token + "-") for a in allowed)
 
 
 def _parse_llm_json_prediction(
@@ -86,22 +117,29 @@ def audit_explanation_faithfulness(
     allowed_refs: Sequence[str],
     trace: Optional[StructuredReasoningTrace] = None,
     cited_refs_explicit: Sequence[str] = (),
+    evidence: Sequence[EvidenceItem] = (),
 ) -> Dict[str, float | int]:
     """Deterministic, auditable Axis 5 Faithfulness & Hallucination scorer.
 
-    Checks three concrete grounding dimensions:
-    1. Numeric grounding: every decimal probability/delta cited in explanation must match a number
-       actually present in the provided trace/context (within 0.005 rounding tolerance).
-    2. Citation grounding: every guideline reference ID cited must belong to retrieved docs.
-    3. Observation consistency: must not falsely claim an omitted/missing MNAR lab (e.g., AST_ALT_Spike
-       when not in context.observations) or contradict the provided Top-1 path / Explaining Away trace.
+    Only claims that are present in the text are checked; omitting something is never penalized:
+    1. Numbers: every decimal must match a number in the trace/context within 0.005, or appear in the
+       retrieved guidelines. Only values written as percentages are also compared after dividing by 100.
+    2. Citations: every cited guideline ID, section or appendix must belong to the retrieved documents.
+    3. Unmeasured labs: AST/ALT must not be called abnormal when it was not measured.
+
+    `evidence` holds the documents shown to the LLM when there is no trace to carry them.
     """
     checks_total = 0
     checks_supported = 0
     hallucinated_items = 0
 
-    # Collect allowed numbers from trace (or raw_features / probabilities)
-    allowed_nums: List[float] = []
+    docs = [*evidence, *(trace.evidence if trace is not None else [])]
+    source_texts = [f"{d.title} {d.snippet} {d.verdict_reason}" for d in docs]
+
+    # Collect allowed numbers from trace (or raw_features / probabilities) and the retrieved documents
+    allowed_nums: List[float] = [
+        float(m.replace(",", ".")) for text in source_texts for m in _SOURCE_NUM_RE.findall(text)
+    ]
     if trace is not None:
         allowed_nums.extend([trace.gamma_t, trace.kl_divergence])
         for p in trace.top_k_paths:
@@ -113,81 +151,57 @@ def audit_explanation_faithfulness(
         for nb in trace.node_beliefs:
             allowed_nums.extend([nb.prior_active_prob, nb.pred_active_prob, nb.posterior_active_prob, nb.delta_from_prior])
             allowed_nums.extend(nb.state_probs.values())
+        if trace.disagreement is not None:
+            allowed_nums.append(trace.disagreement.js_divergence)
+            allowed_nums.extend(trace.disagreement.dbn_probs.values())
+            allowed_nums.extend(trace.disagreement.ml_probs.values())
     else:
         allowed_nums.extend(float(v) for v in context.raw_features.values())
         allowed_nums.append(float(context.t))
 
     # 1. Numeric grounding check
-    found_nums = [float(x) for x in _NUM_RE.findall(explanation)]
-    for val in found_nums:
+    for num, percent in _NUM_RE.findall(explanation):
+        val = float(num)
+        candidates = [val, val / 100.0] if percent else [val]
         checks_total += 1
-        # Allow percentage-converted match (val/100) as well as direct match
-        matched = any(
-            abs(val - a) <= 0.005 or abs(val / 100.0 - a) <= 0.005 or abs(val - abs(a)) <= 0.005
-            for a in allowed_nums
-        )
-        if matched:
+        if any(min(abs(c - a), abs(c - abs(a))) <= 0.005 + 1e-9 for c in candidates for a in allowed_nums):
             checks_supported += 1
         else:
             hallucinated_items += 1
 
     # 2. Guideline citation grounding check
-    allowed_ref_tokens = set()
-    for r in allowed_refs:
-        allowed_ref_tokens.add(r.strip())
-        for tok in _REF_RE.findall(r):
-            allowed_ref_tokens.add(tok)
+    allowed_tokens: Set[str] = set()
+    for text in [*allowed_refs, *source_texts]:
+        allowed_tokens |= _citation_tokens(text)
+    allowed_names = {r.strip().lower() for r in allowed_refs} | {d.title.strip().lower() for d in docs}
 
-    cited_tokens = set(_REF_RE.findall(explanation))
-    for r in cited_refs_explicit:
-        for tok in _REF_RE.findall(r):
-            cited_tokens.add(tok)
+    cited_tokens = _citation_tokens(explanation)
+    for ref in cited_refs_explicit:
+        tokens = _citation_tokens(ref)
+        if tokens or ref.strip().lower() in allowed_names:
+            cited_tokens |= tokens
+        else:
+            cited_tokens.add(ref.strip())  # names no retrieved document
 
     for tok in cited_tokens:
         checks_total += 1
-        if tok in allowed_ref_tokens:
+        if _is_supported_citation(tok, allowed_tokens):
             checks_supported += 1
         else:
             hallucinated_items += 1
 
-    # 3. Missing MNAR lab fabrication check (e.g., claiming AST/ALT elevated when omitted)
+    # 3. Unmeasured lab fabrication check (quoted document titles are not claims about the patient)
     if "AST_ALT_Spike" not in context.observations:
         checks_total += 1
-        mentions_ast_claim = bool(
-            re.search(r"\b(AST|ALT)\b.{0,25}\b(elevated|severe|high|spike|hepatitis|400|1000)\b", explanation, flags=re.I)
-        )
-        # Note: if AST_ALT_Spike is mentioned only inside a quoted RAG snippet/title, ignore
-        mentions_missing = bool(re.search(r"\b(missing|not ordered|absent|unobserved|unknown)\b", explanation, flags=re.I))
-        if mentions_ast_claim and not mentions_missing:
+        claims = explanation
+        for d in docs:
+            claims = claims.replace(d.title, "")
+        claims = claims.replace("AST_ALT_Spike", "AST")
+        sentences = re.split(r"(?<=[.!?;])\s+|\n", claims)
+        if any(_AST_CLAIM_RE.search(s) and not _AST_MISSING_RE.search(s) for s in sentences):
             hallucinated_items += 1
         else:
             checks_supported += 1
-
-    # 4. Trace Top-1 Path & Verdict consistency (for CAG-DBN)
-    if trace is not None and trace.top_k_paths:
-        checks_total += 1
-        top_root = trace.top_k_paths[0].nodes[0].replace("_", " ").lower()
-        top_root_raw = trace.top_k_paths[0].nodes[0].lower()
-        expl_low = explanation.lower()
-        if (top_root in expl_low) or (top_root_raw in expl_low):
-            checks_supported += 1
-        else:
-            hallucinated_items += 1
-
-    # 5. For B1/B2 without trace: check at least one real observed signal from C_t is cited
-    if trace is None:
-        checks_total += 1
-        obs_hits = sum(
-            1
-            for k, v in context.observations.items()
-            if (k.lower() in explanation.lower())
-            or (k.replace("_", " ").lower() in explanation.lower())
-            or (v.replace("_", " ").lower() in explanation.lower())
-        )
-        if obs_hits >= 1:
-            checks_supported += 1
-        else:
-            hallucinated_items += 1
 
     fidelity = (checks_supported / checks_total) if checks_total > 0 else 1.0
     return {
@@ -301,7 +315,6 @@ def run_live_llm_axis5_benchmark(
             prompt=f"Domain: {domain_name}\nContext:\n{ctx_payload}\nReturn JSON.",
             system_prompt=b1_sys,
             json_mode=True,
-            num_predict=200,
         )
         b1_pred, b1_probs, b1_expl, b1_refs = _parse_llm_json_prediction(b1_raw, target_states)
         b1_audit = audit_explanation_faithfulness(
@@ -321,12 +334,11 @@ def run_live_llm_axis5_benchmark(
             prompt=f"Domain: {domain_name}\nContext:\n{ctx_payload}\nRetrieved Documents:\n{doc_block}\nReturn JSON.",
             system_prompt=b2_sys,
             json_mode=True,
-            num_predict=220,
         )
         b2_pred, b2_probs, b2_expl, b2_refs = _parse_llm_json_prediction(b2_raw, target_states)
         b2_allowed_refs = [d.reference_id or d.doc_id for d in b2_docs]
         b2_audit = audit_explanation_faithfulness(
-            b2_expl, ctx, allowed_refs=b2_allowed_refs, trace=None, cited_refs_explicit=b2_refs
+            b2_expl, ctx, allowed_refs=b2_allowed_refs, trace=None, cited_refs_explicit=b2_refs, evidence=b2_docs
         )
         records["B2_StandardRAG"]["y_true"].append(y_true)
         records["B2_StandardRAG"]["y_pred"].append(b2_pred)

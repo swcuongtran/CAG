@@ -27,6 +27,7 @@ from cadbn.core.discretizer import LeakageFreeDiscretizer
 from cadbn.core.graph_reasoning import ContextualGraphReasoner
 from cadbn.core.schema import NodeRole, ReasoningPath, StructuredContext
 from cadbn.domains.base import DomainPlugin
+from cadbn.domains.med_dengue.data_loader import discretize_dengue_labs
 from cadbn.evaluation.llm_eval import (
     _parse_llm_json_prediction,
     audit_explanation_faithfulness,
@@ -69,12 +70,11 @@ def _eval_dbn_variant_on_sequences(
 
     for eid in sorted(sequences.keys()):
         seq = sequences[eid]
-        belief: Optional[np.ndarray] = None
-        for ctx, y_true, gt_p in zip(seq["contexts"], seq["targets"], seq["gt_paths"]):
-            if static_mode:
-                step = dbn.static_step(ctx, gamma=gamma_max)
-            else:
-                step = dbn.filter_step(belief, ctx, gamma_max=gamma_max, kl_max=kl_max)
+        if static_mode:
+            steps = [dbn.static_step(ctx, gamma=gamma_max) for ctx in seq["contexts"]]
+        else:
+            steps = dbn.filter_sequence(seq["contexts"], gamma_max=gamma_max, kl_max=kl_max)
+        for step, y_true, gt_p in zip(steps, seq["targets"], seq["gt_paths"]):
             belief = step.posterior_belief
             kls.append(step.kl_divergence)
             t_probs = dbn.marginal_probs(belief, target_node)
@@ -108,13 +108,15 @@ def evaluate_kl_ablation_and_spike_noise(
     target_classes: Sequence[str],
     ece_bins: int = 10,
     seed: int = 42,
+    gamma_max: float = 0.85,
+    kl_max: float = 1.5,
 ) -> Dict:
     """Tune (gamma_max, kl_max) on Val 2024 and evaluate clean + transient noise-spike ablations."""
     # Grid search on Validation 2024
     val_grid: List[Dict] = []
     best_val_obj = float("inf")
-    best_pair = (0.85, 0.50)
-    for g in (0.65, 0.75, 0.85, 0.95, 1.00):
+    best_pair = (gamma_max, kl_max)
+    for g in (0.35, 0.50, 0.65, 0.75, 0.85, 0.95, 1.00):
         for kl_c in (0.35, 0.50, 0.80, 1.50, 1e9):
             m = _eval_dbn_variant_on_sequences(
                 dbn, val_sequences, target_node, target_classes, gamma_max=g, kl_max=kl_c, ece_bins=ece_bins
@@ -130,9 +132,9 @@ def evaluate_kl_ablation_and_spike_noise(
         "Static_BN_NoMarkov": (1.0, 1e9, True),
         "Unbounded_2T_DBN (gamma=1, KL=inf)": (1.0, 1e9, False),
         "KL_TrustRegion_Only (gamma=1, KL=0.50)": (1.0, 0.50, False),
-        "Tempering_Only (gamma=0.85, KL=inf)": (0.85, 1e9, False),
-        "CAG_DBN_TightKL (gamma=0.85, KL=0.50)": (0.85, 0.50, False),
-        "CAG_DBN_Default (gamma=0.85, KL=1.50)": (0.85, 1.50, False),
+        f"Tempering_Only (gamma={gamma_max}, KL=inf)": (gamma_max, 1e9, False),
+        f"CAG_DBN_TightKL (gamma={gamma_max}, KL=0.50)": (gamma_max, 0.50, False),
+        f"CAG_DBN_Default (gamma={gamma_max}, KL={kl_max:.2f})": (gamma_max, kl_max, False),
         f"CAG_DBN_ValOptimal (gamma={best_pair[0]}, KL={'inf' if best_pair[1]>1e6 else best_pair[1]})": (
             best_pair[0],
             best_pair[1],
@@ -183,6 +185,7 @@ def evaluate_kl_ablation_and_spike_noise(
             # Run clean up to mid to know clean prediction, and run corrupted at mid
             b_clean: Optional[np.ndarray] = None
             b_corr: Optional[np.ndarray] = None
+            prev_ctx: Optional[StructuredContext] = None
             for idx, ctx in enumerate(seq["contexts"]):
                 if idx == mid:
                     # Flip 3 observed channels to opposite extreme (transient measurement glitch)
@@ -204,8 +207,11 @@ def evaluate_kl_ablation_and_spike_noise(
                 else:
                     corr_ctx = ctx
 
-                sc = dbn.static_step(ctx, gamma=g) if is_static else dbn.filter_step(b_clean, ctx, gamma_max=g, kl_max=kl_c)
-                sr = dbn.static_step(corr_ctx, gamma=g) if is_static else dbn.filter_step(b_corr, corr_ctx, gamma_max=g, kl_max=kl_c)
+                # The artifact changes observations only, so both runs share the previous context
+                kw = {"gamma_max": g, "kl_max": kl_c, "prev_context": prev_ctx}
+                sc = dbn.static_step(ctx, gamma=g) if is_static else dbn.filter_step(b_clean, ctx, **kw)
+                sr = dbn.static_step(corr_ctx, gamma=g) if is_static else dbn.filter_step(b_corr, corr_ctx, **kw)
+                prev_ctx = ctx
                 b_clean = sc.posterior_belief
                 b_corr = sr.posterior_belief
 
@@ -237,47 +243,24 @@ def evaluate_kl_ablation_and_spike_noise(
 # 2. Continuous Lab/Vital Gaussian Perturbation Stability (Axis 3b)
 # ============================================================================
 
+_NOISY_RAW_COLUMNS = ("HCT_raw", "HCT_delta_raw", "PLT_raw", "PP_raw", "PULSE_raw", "AST_ALT_max_raw")
+
+
 def _reclassify_perturbed_dengue_df(
     df: pd.DataFrame,
     train_stds: Mapping[str, float],
     noise_scale: float,
     rng: np.random.Generator,
 ) -> pd.DataFrame:
-    """Perturb raw continuous clinical variables by N(0, (noise_scale * sigma_train)^2) and re-discretize."""
+    """Perturb raw continuous clinical variables by N(0, (noise_scale * sigma_train)^2) and re-discretize.
+
+    Uses the loader's own thresholds, so noise_scale=0 reproduces the clean states exactly.
+    """
     p = df.copy()
-    n = len(p)
-
-    hct = p["HCT_raw"].to_numpy(dtype=float) + rng.normal(0.0, noise_scale * train_stds["HCT_raw"], size=n)
-    dhct = p["HCT_delta_raw"].to_numpy(dtype=float) + rng.normal(0.0, noise_scale * train_stds["HCT_delta_raw"], size=n)
-    plt_v = p["PLT_raw"].to_numpy(dtype=float) + rng.normal(0.0, noise_scale * train_stds["PLT_raw"], size=n)
-    pp = p["PP_raw"].to_numpy(dtype=float) + rng.normal(0.0, noise_scale * train_stds["PP_raw"], size=n)
-    hr = p["PULSE_raw"].to_numpy(dtype=float) + rng.normal(0.0, noise_scale * train_stds["PULSE_raw"], size=n)
-    ast_alt = p["AST_ALT_max_raw"].to_numpy(dtype=float) + rng.normal(0.0, noise_scale * train_stds["AST_ALT_max_raw"], size=n)
-
-    p["Hemoconcentration_HCT"] = np.where(
-        np.isnan(p["HCT_raw"].to_numpy(dtype=float)),
-        "__MISSING__",
-        np.where(
-            (hct >= 48.0) | ((hct >= 45.0) & (dhct >= 2.0)),
-            "High_Rising",
-            np.where((hct >= 43.0) | (dhct >= 3.0), "Elevated", "Normal_Or_Drop"),
-        ),
-    )
-    p["Thrombocytopenia_PLT"] = np.where(
-        np.isnan(p["PLT_raw"].to_numpy(dtype=float)),
-        "__MISSING__",
-        np.where(plt_v < 20.0, "Severe", np.where(plt_v <= 50.0, "Moderate", "Mild_Normal")),
-    )
-    p["Hemodynamic_Instability"] = np.where(
-        (pp <= 25.0) | (hr >= 115.0),
-        "Shock_Signs",
-        np.where((pp <= 30.0) | (hr >= 100.0), "Borderline", "Stable"),
-    )
-    p["AST_ALT_Spike"] = np.where(
-        np.isnan(p["AST_ALT_max_raw"].to_numpy(dtype=float)),
-        "__MISSING__",
-        np.where(ast_alt >= 400.0, "Severe_Hepatitis", np.where(ast_alt >= 120.0, "Elevated", "Normal")),
-    )
+    for c in _NOISY_RAW_COLUMNS:
+        p[c] = p[c].astype(float) + rng.normal(0.0, noise_scale * train_stds[c], size=len(p))
+    labs = discretize_dengue_labs(p)
+    p[labs.columns] = labs
     return p
 
 
@@ -293,9 +276,8 @@ def evaluate_continuous_sensor_noise_stability(
     seed: int = 42,
 ) -> Dict[str, Dict]:
     """Measure Mean Edge Weight Delta, Top-K Path Jaccard, and Label Consistency under raw lab/vital Gaussian noise."""
-    raw_cols = ["HCT_raw", "HCT_delta_raw", "PLT_raw", "PP_raw", "PULSE_raw", "AST_ALT_max_raw"]
     train_stds = {
-        c: float(np.nanstd(train_df[c].to_numpy(dtype=float))) for c in raw_cols
+        c: float(np.nanstd(train_df[c].to_numpy(dtype=float))) for c in _NOISY_RAW_COLUMNS
     }
     clean_seqs = plugin.df_to_sequences(test_df, discretizer)
     rng = np.random.default_rng(seed)
@@ -426,12 +408,10 @@ def evaluate_external_ml_and_disagreement(
 
     for eid in sorted(test_sequences.keys()):
         seq = test_sequences[eid]
-        belief: Optional[np.ndarray] = None
+        steps = dbn.filter_sequence(seq["contexts"], gamma_max=gamma_max, kl_max=kl_max)
         prev_gt: Optional[str] = None
-        for ctx, y_true in zip(seq["contexts"], seq["targets"]):
-            step = dbn.filter_step(belief, ctx, gamma_max=gamma_max, kl_max=kl_max)
-            belief = step.posterior_belief
-            dbn_p = dbn.marginal_probs(belief, target_node)
+        for ctx, y_true, step in zip(seq["contexts"], seq["targets"], steps):
+            dbn_p = dbn.marginal_probs(step.posterior_belief, target_node)
             ml_p = ml_lookup[(eid, ctx.t)]
 
             dis = check_disagreement(target_node, dbn_p, ml_p, js_threshold=js_threshold)
@@ -681,7 +661,6 @@ def run_b6_tog_llm_graph_agent(
             prompt=f"Traverse causal DAG G_0 for:\n{prompt_plan}\nReturn JSON.",
             system_prompt=tog_plan_sys,
             json_mode=True,
-            num_predict=180,
         )
         pred, probs, _, _ = _parse_llm_json_prediction(raw_plan, target_states)
         try:
@@ -719,13 +698,12 @@ def run_b6_tog_llm_graph_agent(
             ),
             system_prompt=tog_gen_sys,
             json_mode=True,
-            num_predict=180,
         )
         latencies_s.append(time.perf_counter() - t0)
         _, _, expl, cited_refs = _parse_llm_json_prediction(raw_gen, target_states)
         allowed_refs = [d.reference_id or d.doc_id for d in docs]
         audit = audit_explanation_faithfulness(
-            expl, ctx, allowed_refs=allowed_refs, trace=None, cited_refs_explicit=cited_refs
+            expl, ctx, allowed_refs=allowed_refs, trace=None, cited_refs_explicit=cited_refs, evidence=docs
         )
 
         y_true_list.append(y_true)

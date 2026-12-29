@@ -41,7 +41,7 @@ def main() -> None:
     parser.add_argument("--out", type=str, default="outputs/med_dengue_supplemental.json")
     args = parser.parse_args()
 
-    cfg = load_config()
+    cfg = load_config().for_domain("med_dengue")
     plugin = MedDenguePlugin(med_dir=args.med_dir)
     train_df, val_df, test_df = plugin.load_real_splits()
     discretizer = LeakageFreeDiscretizer().fit(train_df, plugin.continuous_feature_specs)
@@ -59,7 +59,8 @@ def main() -> None:
 
     print("1/5 Running KL-Bounded Ablation + Val-2024 Tuning + Transient Spike Noise Test...", flush=True)
     kl_ablation = evaluate_kl_ablation_and_spike_noise(
-        dbn, val_seqs, test_seqs, plugin.target_node, target_classes, ece_bins=cfg.evaluation.ece_bins
+        dbn, val_seqs, test_seqs, plugin.target_node, target_classes, ece_bins=cfg.evaluation.ece_bins,
+        gamma_max=cfg.dbn.gamma_max, kl_max=cfg.dbn.kl_max,
     )
     print("  Val optimal (gamma_max, kl_max):", kl_ablation["val_best_pair"])
     for k, v in kl_ablation["clean_test_ablation"].items():

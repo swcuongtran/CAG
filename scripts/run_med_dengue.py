@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cadbn.config import load_config
 from cadbn.core.discretizer import LeakageFreeDiscretizer
+from cadbn.core.safety import render_safety_alerts
 from cadbn.domains import MedDenguePlugin
 from cadbn.evaluation.benchmark import run_domain_benchmark
 from cadbn.llm.ollama_client import OllamaClient
@@ -67,6 +68,7 @@ def main() -> None:
     parser.add_argument("--out", type=str, default=None, help="Optional JSON report path.")
     args = parser.parse_args()
 
+    sys.stdout.reconfigure(encoding="utf-8")  # alerts are in Vietnamese; the default Windows codepage cannot print them
     cfg = load_config()
     if args.model:
         cfg.ollama.model = args.model
@@ -124,6 +126,7 @@ def main() -> None:
         retriever=build_domain_retriever(plugin, learned_dbn, cfg, ollama=ollama_client),
         ollama=ollama_client,
         config=cfg,
+        safety_rules=plugin.safety_alerts,
     )
 
     test_seqs = plugin.df_to_sequences(test_df, discretizer)
@@ -145,6 +148,8 @@ def main() -> None:
                 flush=True,
             )
             trace = pipeline.process_step(ctx, verbalize=True)
+            if trace.safety_alerts:
+                print(render_safety_alerts(trace.safety_alerts), flush=True)
             print(f"[Verbalizer: {trace.verbalizer_model}]", flush=True)
             print(trace.explanation, flush=True)
 

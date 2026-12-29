@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Dict, List, Literal, Tuple
+from typing import Dict, List, Literal, Mapping, Tuple
 
 import pandas as pd
 from pydantic import BaseModel
 
 from cadbn.core.dbn import TwoSliceDBN
 from cadbn.core.discretizer import LeakageFreeDiscretizer
-from cadbn.core.schema import StructuredContext
+from cadbn.core.schema import SafetyAlert, StructuredContext
 from cadbn.rag.corpus import EvidenceCorpus
 
 
@@ -55,6 +55,12 @@ class DomainPlugin(ABC):
     @abstractmethod
     def counterfactual_suite(self) -> List[CounterfactualCase]:
         ...
+
+    def safety_alerts(
+        self, context: StructuredContext, active_probs: Mapping[str, float], predicted_state: str
+    ) -> List[SafetyAlert]:
+        """Rule-based alerts for one step, given what the DBN concluded. Domains without rules return none."""
+        return []
 
     @abstractmethod
     def generate_synthetic_splits(

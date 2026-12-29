@@ -5,7 +5,13 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class StrictModel(BaseModel):
+    """Rejects unknown fields, so a misspelled name fails instead of silently dropping data."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class NodeRole(str, Enum):
@@ -24,7 +30,7 @@ class NodeRole(str, Enum):
         )
 
 
-class NodeSpec(BaseModel):
+class NodeSpec(StrictModel):
     """Specification of a discrete random variable in the 2T-DBN."""
 
     name: str
@@ -61,7 +67,7 @@ class NodeSpec(BaseModel):
         return [mapping[s] for s in self.active_states]
 
 
-class StructuredContext(BaseModel):
+class StructuredContext(StrictModel):
     """Structured longitudinal context C_t = (o_t, m_t) at time step t."""
 
     entity_id: str
@@ -69,13 +75,17 @@ class StructuredContext(BaseModel):
     observations: Dict[str, str] = Field(default_factory=dict)
     context_meta: Dict[str, str] = Field(default_factory=dict)
     raw_features: Dict[str, float] = Field(default_factory=dict)
+    safety_signals: Dict[str, float] = Field(
+        default_factory=dict,
+        description="Inputs of the guideline red alerts only; the DBN, the baselines and the LLM never see them.",
+    )
     irrelevant_metadata: Dict[str, Any] = Field(
         default_factory=dict,
         description="Non-DBN metadata used for Stability / Perturbation tests.",
     )
 
 
-class NodeBelief(BaseModel):
+class NodeBelief(StrictModel):
     node: str
     role: NodeRole
     prior_active_prob: float
@@ -85,7 +95,7 @@ class NodeBelief(BaseModel):
     state_probs: Dict[str, float]
 
 
-class EdgeWeight(BaseModel):
+class EdgeWeight(StrictModel):
     source: str
     target: str
     edge_type: Literal["latent_causal", "diagnostic_evidence", "context_modulation"]
@@ -94,7 +104,7 @@ class EdgeWeight(BaseModel):
     delta: float
 
 
-class ReasoningPath(BaseModel):
+class ReasoningPath(StrictModel):
     rank: int
     nodes: List[str]
     edges: List[Tuple[str, str]]
@@ -103,7 +113,7 @@ class ReasoningPath(BaseModel):
     length_normalized_log_score: float
 
 
-class AttributionItem(BaseModel):
+class AttributionItem(StrictModel):
     variable: str
     value: str
     target_node: str
@@ -113,7 +123,7 @@ class AttributionItem(BaseModel):
     direction: Literal["support", "refute", "neutral"]
 
 
-class ExplainingAwayEvent(BaseModel):
+class ExplainingAwayEvent(StrictModel):
     symptom_node: str
     symptom_value: str
     suppressed_cause: str
@@ -124,7 +134,7 @@ class ExplainingAwayEvent(BaseModel):
     prob_drop: float
 
 
-class EvidenceItem(BaseModel):
+class EvidenceItem(StrictModel):
     doc_id: str
     title: str
     source: str
@@ -137,7 +147,7 @@ class EvidenceItem(BaseModel):
     verdict_reason: str = ""
 
 
-class DisagreementResult(BaseModel):
+class DisagreementResult(StrictModel):
     target_node: str
     dbn_probs: Dict[str, float]
     ml_probs: Dict[str, float]
@@ -148,7 +158,20 @@ class DisagreementResult(BaseModel):
     disagreement_flag: bool
 
 
-class StructuredReasoningTrace(BaseModel):
+class SafetyAlert(StrictModel):
+    """A guideline criterion met today. Alerts sit next to the DBN result and never change it."""
+
+    code: str
+    level: Literal["red", "watch"]
+    title: str
+    finding: str
+    criterion: str
+    source: str
+    contradicts_model: bool = Field(description="True when the model calls this day stable.")
+    is_new: bool = False
+
+
+class StructuredReasoningTrace(StrictModel):
     """Canonical auditable trace produced before LLM verbalization (Step 7)."""
 
     domain: str
@@ -164,5 +187,6 @@ class StructuredReasoningTrace(BaseModel):
     explaining_away_events: List[ExplainingAwayEvent]
     evidence: List[EvidenceItem] = Field(default_factory=list)
     disagreement: Optional[DisagreementResult] = None
+    safety_alerts: List[SafetyAlert] = Field(default_factory=list)
     explanation: Optional[str] = None
     verbalizer_model: Optional[str] = None

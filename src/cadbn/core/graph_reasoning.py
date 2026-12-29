@@ -234,6 +234,7 @@ class ContextualGraphReasoner:
         target_node: str,
         gamma_max: float = 0.85,
         kl_max: float = 1.5,
+        prev_context: Optional[StructuredContext] = None,
     ) -> List[AttributionItem]:
         """Exact Leave-One-Out Log-Odds Attribution for each evidence/context variable in C_t."""
         p_full = self.dbn.active_prob(full_step.posterior_belief, target_node)
@@ -256,6 +257,7 @@ class ContextualGraphReasoner:
                 context=reduced_ctx,
                 gamma_max=gamma_max,
                 kl_max=kl_max,
+                prev_context=prev_context,
             )
             p_wo = self.dbn.active_prob(step_wo.posterior_belief, target_node)
             delta = logit_full - _safe_logit(p_wo, eps=self.dbn.eps)
@@ -288,6 +290,7 @@ class ContextualGraphReasoner:
                 context=reduced_ctx,
                 gamma_max=gamma_max,
                 kl_max=kl_max,
+                prev_context=prev_context,
             )
             p_wo = self.dbn.active_prob(step_wo.posterior_belief, target_node)
             delta = logit_full - _safe_logit(p_wo, eps=self.dbn.eps)
@@ -315,6 +318,7 @@ class ContextualGraphReasoner:
         gamma_max: float = 0.85,
         kl_max: float = 1.5,
         threshold: float = 0.05,
+        prev_context: Optional[StructuredContext] = None,
     ) -> List[ExplainingAwayEvent]:
         """Detect Explaining Away on active colliders (Cause -> Symptom <- Confounder)."""
         events: List[ExplainingAwayEvent] = []
@@ -358,6 +362,8 @@ class ContextualGraphReasoner:
                     context=cf_ctx,
                     gamma_max=gamma_max,
                     kl_max=kl_max,
+                    prev_context=prev_context,
+                    evidence_context=context,
                 )
                 p_with = self.dbn.active_prob(full_step.posterior_belief, cause)
                 p_without = self.dbn.active_prob(cf_step.posterior_belief, cause)

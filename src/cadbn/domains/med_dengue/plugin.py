@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
 from cadbn.core.dbn import CPT, TwoSliceDBN
 from cadbn.core.discretizer import LeakageFreeDiscretizer
-from cadbn.core.schema import NodeRole, NodeSpec, StructuredContext
+from cadbn.core.schema import NodeRole, NodeSpec, SafetyAlert, StructuredContext
 from cadbn.domains.base import CounterfactualCase, DomainPlugin
+from cadbn.domains.med_dengue.alerts import dengue_safety_alerts
 from cadbn.domains.med_dengue.corpus import build_dengue_corpus
 from cadbn.domains.med_dengue.data_loader import (
     generate_synthetic_dengue_splits,
@@ -28,12 +29,18 @@ def _norm(arr: list | np.ndarray) -> np.ndarray:
 class MedDenguePlugin(DomainPlugin):
     """15-Node Causal 2T-DBN for Longitudinal Severe Dengue Complication Reasoning.
 
-    Latent state space: 2^4 * 4 = 64 joint states (exact millisecond inference).
+    Latent state space: 2^4 * 4 = 64 joint states, doubled to 128 because the belief also carries
+    yesterday's shock state (exact millisecond inference).
     Natively handles MNAR missing labs (e.g., AST/ALT not ordered on stable days).
+
+    `temporal_memory=False` gives the earlier model, kept as an ablation. It has a memoryless shock
+    transition, a first-day prior taken from all days, and a Prior_Shock_Resuscitation input that has no
+    effect after the first day.
     """
 
-    def __init__(self, med_dir: Optional[str | Path] = None) -> None:
+    def __init__(self, med_dir: Optional[str | Path] = None, temporal_memory: bool = True) -> None:
         self.med_dir = Path(med_dir) if med_dir is not None else Path("MEDdataset")
+        self.temporal_memory = temporal_memory
 
     @property
     def name(self) -> str:
@@ -410,12 +417,41 @@ class MedDenguePlugin(DomainPlugin):
             ),
         }
 
+        memory: Dict[str, Dict[str, CPT]] = {}
+        if self.temporal_memory:
+            # The expert tables say nothing about the added parents, so they are copied along the new axis;
+            # `fit_parameters` learns the differences from the training split.
+            two_states = (tuple(bool_s),)
+            transition_cpts["Plasma_Leakage_Shock"] = CPT(
+                "Plasma_Leakage_Shock",
+                ("Plasma_Leakage_Shock_prev2", "Plasma_Leakage_Shock_prev", "Illness_Phase"),
+                tuple(bool_s), (tuple(bool_s), tuple(bool_s), tuple(phase_s)), np.stack([t_shock, t_shock]),
+            )
+            transition_cpts["Fluid_Overload"] = CPT(
+                "Fluid_Overload",
+                ("Prior_Shock_Resuscitation", *transition_cpts["Fluid_Overload"].parents),
+                tuple(bool_s), two_states + transition_cpts["Fluid_Overload"].parent_states, np.stack([t_ov, t_ov]),
+            )
+            roots = ("Plasma_Leakage_Shock", "Fluid_Overload", "Severe_Liver_Injury", "Hemorrhagic_Risk")
+            memory["first_slice_cpts"] = {n: initial_cpts[n] for n in roots}
+            # Resuscitation history switches on the day after a shock day and then stays on
+            inter_edges.append(("Plasma_Leakage_Shock", "Prior_Shock_Resuscitation"))
+            memory["context_transition_cpts"] = {
+                "Prior_Shock_Resuscitation": CPT(
+                    "Prior_Shock_Resuscitation",
+                    ("Plasma_Leakage_Shock_prev", "Prior_Shock_Resuscitation_prev"),
+                    tuple(bool_s), two_states * 2,
+                    _norm([[[0.98, 0.02], [0.02, 0.98]], [[0.02, 0.98], [0.02, 0.98]]]),
+                ),
+            }
+
         return TwoSliceDBN(
             nodes=nodes,
             intra_edges=intra_edges,
             inter_edges=inter_edges,
             initial_cpts=initial_cpts,
             transition_cpts=transition_cpts,
+            **memory,
         )
 
     def build_evidence_corpus(self) -> EvidenceCorpus:
@@ -566,9 +602,14 @@ class MedDenguePlugin(DomainPlugin):
             ),
         ]
 
-    def load_real_splits(self) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    def safety_alerts(
+        self, context: StructuredContext, active_probs: Mapping[str, float], predicted_state: str
+    ) -> List[SafetyAlert]:
+        return dengue_safety_alerts(context, active_probs, predicted_state)
+
+    def load_real_splits(self, label_mode: str = "paper") -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """Load the real 1,784-patient MEDdataset splits (Train 2022-23 / Val 2024 / Test 2025)."""
-        return load_meddataset_splits(self.med_dir)
+        return load_meddataset_splits(self.med_dir, label_mode=label_mode)
 
     def generate_synthetic_splits(
         self, n_entities: int = 60, seed: int = 42
@@ -600,6 +641,7 @@ class MedDenguePlugin(DomainPlugin):
             "Baseline_Liver_Comorbidity",
         ]
         raw_cols = ["HCT_raw", "HCT_delta_raw", "PLT_raw", "PP_raw", "PULSE_raw", "AST_ALT_max_raw"]
+        signal_cols = [c for c in df.columns if c.startswith("sig_")]
 
         sequences: Dict[str, Dict] = {}
         for eid, grp in df.sort_values(["entity_id", "t"]).groupby("entity_id"):
@@ -626,6 +668,7 @@ class MedDenguePlugin(DomainPlugin):
                         observations=obs,
                         context_meta=meta,
                         raw_features=raw_feats,
+                        safety_signals={c[4:]: float(rd[c]) for c in signal_cols if pd.notna(rd[c])},
                     )
                 )
                 targets.append(str(rd["Clinical_Severity_State"]))
