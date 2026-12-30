@@ -41,6 +41,8 @@ ClinHGAT-RAG/
 #    - Keeps active public 3848/QD-BYT Auto-KG caches ( zero PII ) & .cypher exports
 # ============================================================================
 outputs/*
+!outputs/cyber_full_benchmark.json
+!outputs/cyber_live_llm_eval.json
 !outputs/kg_cache/
 outputs/kg_cache/*
 !outputs/kg_cache/cyber_*_mitre_kg_*.jsonl
@@ -50,9 +52,8 @@ outputs/kg_cache/*
 outputs/neo4j/*
 !outputs/neo4j/*.cypher
 
-data/raw/
-data/processed/
-data/cyber/
+# All local datasets (raw, processed, and cybersecurity datasets — see docs/CYBER_DATA_GUIDE.md)
+data/
 *.zip
 *.h5
 *.parquet
