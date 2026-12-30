@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import time
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
@@ -158,7 +157,6 @@ def evaluate_kl_ablation_and_spike_noise(
     # Transient Single-Step Clinical Artifact / Spike Noise Test on Test 2025:
     # For each patient with >= 3 days, inject a contradictory transient 1-day artifact on middle day t_mid
     # (simulating an isolated erroneous lab/vital entry) while true clinical state does not flip.
-    rng = np.random.default_rng(seed)
     obs_extreme_map = {
         oname: dbn.nodes[oname].states[-1] for oname in dbn.observed_nodes
     }
@@ -168,7 +166,6 @@ def evaluate_kl_ablation_and_spike_noise(
 
     spike_results: Dict[str, Dict[str, float]] = {}
     for vname, (g, kl_c, is_static) in variants.items():
-        spike_briers: List[float] = []
         spurious_flips: List[float] = []
         spike_kls: List[float] = []
         spike_probs_list: List[Dict[str, float]] = []

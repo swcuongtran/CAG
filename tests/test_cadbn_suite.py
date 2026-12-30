@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import itertools
 import sys
 import unittest
@@ -499,6 +498,14 @@ class TestFaithfulnessAuditor(unittest.TestCase):
             self._audit(f"Retrieved: {title}.", ast_measured=False, evidence=[self._evidence(title=title)]), 0
         )
 
+    def test_unmeasured_ast_is_checked_without_a_trace_but_only_for_dengue(self) -> None:
+        from cadbn.evaluation.llm_eval import audit_explanation_faithfulness
+
+        ctx = StructuredContext(entity_id="P", t=6, observations={})
+        for domain, expected in (("med_dengue", 1), ("cyber_ait_ads", 0)):
+            res = audit_explanation_faithfulness("Elevated AST suggests liver injury.", ctx, [], domain=domain)
+            self.assertEqual(res["hallucinated_items"], expected, domain)
+
 
 class TestOllamaClientRequests(unittest.TestCase):
     def _generate(self, prompt_tokens, done_reason="stop", **cfg_updates):
@@ -509,7 +516,7 @@ class TestOllamaClientRequests(unittest.TestCase):
         resp.json.return_value = {
             "response": "ok", "prompt_eval_count": prompt_tokens, "eval_count": 5, "done_reason": done_reason,
         }
-        with mock.patch("cadbn.llm.ollama_client.requests.post", return_value=resp) as post:
+        with mock.patch("cadbn.llm.ollama_client.requests.Session.post", return_value=resp) as post:
             OllamaClient(cfg).generate("hi")
         return post.call_args.kwargs["json"]["options"]
 
@@ -1170,6 +1177,10 @@ class TestSelectivePrediction(unittest.TestCase):
 
 
 class TestMCCDDBNAndCyberDomains(unittest.TestCase):
+    def test_missing_cicids_files_warn_before_synthetic_fallback(self) -> None:
+        with self.assertWarns(RuntimeWarning):
+            CyberCICIDSPlugin(extracted_dir="no/such/dir").generate_synthetic_splits(n_entities=5, seed=1)
+
     def test_theorem1_monotonicity_and_explaining_away_on_cyber_ait_ads(self) -> None:
         from cadbn.core.mc_cd_dbn import MonotonicContinuousDiscreteDBN
         from cadbn.domains import CyberAITADSPlugin
@@ -1220,6 +1231,141 @@ class TestMCCDDBNAndCyberDomains(unittest.TestCase):
             privesc_doc, ctx_cron, ["Cred_PrivEsc_TA0006_0004"], ["Cred_PrivEsc_TA0006_0004->KillChain_Stage"], ea, rp
         )
         self.assertEqual(verdict, "Contradict")
+
+
+class TestSequenceBaselines(unittest.TestCase):
+    """HMM and GRU baselines of the cyber benchmark must be causal and must use history."""
+
+    @staticmethod
+    def _toy(n_entities: int, seed: int):
+        """State B starts after one visible spike and then stays silent, so only history can detect it."""
+        rng = np.random.default_rng(seed)
+        ent, x, y = [], [], []
+        for e in range(n_entities):
+            start = int(rng.integers(3, 12)) if e % 2 == 0 else 99
+            for t in range(20):
+                ent.append(f"e{e:02d}")
+                x.append([1.0 if t == start else 0.0, float(rng.normal())])
+                y.append("B" if t >= start else "A")
+        return np.array(ent), np.array(x), np.array(y)
+
+    def test_hmm_filter_matches_hand_computation_and_restarts_per_entity(self):
+        from cadbn.evaluation.sequence_baselines import hmm_filter
+
+        init, trans = np.array([0.5, 0.5]), np.array([[0.9, 0.1], [0.2, 0.8]])
+        lik = np.array([[0.6, 0.2], [0.1, 0.7], [0.6, 0.2]])
+        post = hmm_filter(np.array(["a", "a", "b"]), lik, init, trans)
+        first = np.array([0.75, 0.25])
+        second = (first @ trans) * lik[1]
+        np.testing.assert_allclose(post, [first, second / second.sum(), first], atol=1e-12)
+
+    def test_gru_uses_history_and_never_reads_the_future(self):
+        from cadbn.evaluation.sequence_baselines import fit_gru, gru_predict
+
+        tr, va, te = self._toy(30, 0), self._toy(10, 1), self._toy(10, 2)
+        model = fit_gru(tr, va, ["A", "B"], hidden_grid=(16,), max_epochs=80, seed=0)
+        ent, x, y = te
+        probs = gru_predict(model, ent, x)
+        self.assertGreater(float(np.mean(np.array(["A", "B"])[probs.argmax(1)] == y)), 0.9)
+
+        t = np.tile(np.arange(20), 10)
+        changed = x.copy()
+        changed[t >= 10] = 5.0
+        after = gru_predict(model, ent, changed)
+        np.testing.assert_allclose(after[t < 10], probs[t < 10], atol=1e-6)
+        self.assertGreater(float(np.abs(after[t >= 10] - probs[t >= 10]).max()), 0.01)
+
+
+class TestAITStream(unittest.TestCase):
+    """The continuous AIT-ADS timeline must not be cut around the attacks."""
+
+    def test_stream_covers_every_window_from_first_to_last_alert(self):
+        import json
+        import tempfile
+
+        from cadbn.domains.cyber_ait_ads.data_loader import parse_scenario_stream
+
+        t0 = 1_642_000_020  # a multiple of 30
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            alerts = [(0, "web_scan"), (95, "sshd"), (3000, "sudo"), (6000, "dovecot")]
+            with open(root / "fox_wazuh.json", "w", encoding="utf-8") as f:
+                for sec, group in alerts:
+                    ts = pd.Timestamp(t0 + sec, unit="s", tz="UTC").isoformat()
+                    f.write(json.dumps({"@timestamp": ts, "rule": {"level": 3, "groups": [group]}}) + "\n")
+            (root / "fox_aminer.json").write_text("", encoding="utf-8")
+            labels = pd.DataFrame(
+                [{"scenario": "fox", "attack": "cracking", "start": t0 + 3000, "end": t0 + 3050}]
+            )
+            df = parse_scenario_stream("fox", root, labels)
+
+        self.assertEqual(df["entity_id"].unique().tolist(), ["fox"])
+        self.assertEqual(df["t"].tolist(), list(range(201)))
+        self.assertEqual(df.index[df["KillChain_Stage"] != "Benign"].tolist(), [100, 101])
+        self.assertEqual(df["Net_Service_Probe_raw"].to_numpy().nonzero()[0].tolist(), [3])
+        self.assertEqual(df["Host_Auth_Priv_Anomaly_raw"].to_numpy().nonzero()[0].tolist(), [100])
+
+
+class TestStatedSteps(unittest.TestCase):
+    """Only steps on the 'Active attack steps' line count, not words in stage names or document titles."""
+
+    labels = {"R": "Reconnaissance", "W": "Web foothold", "C": "Credential access and privilege escalation"}
+
+    def test_reads_only_the_steps_line(self):
+        from cadbn.evaluation.llm_eval import stated_steps
+
+        titles = "\n\n**Citations:**\n* Web Foothold Playbook\n* Reconnaissance Playbook"
+        cases = {
+            "The state is Escalation_Priv.\n**Active attack steps:** Web foothold (0.8); credential access and privilege escalation (0.9)": {"W", "C"},
+            "Active attack steps: none": set(),
+            "**Active attack steps:**\n\n* Web foothold (0.8)\n* Reconnaissance (0.6)": {"W", "R"},
+            "Active attack steps:": set(),
+            "The predicted state is Benign.": None,
+        }
+        for text, expected in cases.items():
+            self.assertEqual(stated_steps(text + titles, self.labels), expected, text)
+
+
+class TestPredictorGuidedGraph(unittest.TestCase):
+    """The predictor sets the stage probabilities; the graph keeps its own beliefs about the causes."""
+
+    def test_guided_belief_takes_the_stage_from_the_predictor_and_the_causes_from_the_graph(self):
+        from cadbn.core.predictor_guidance import guide_belief
+        from cadbn.domains import CyberAITStreamPlugin
+
+        plugin = CyberAITStreamPlugin()
+        dbn = plugin.build_base_dbn()
+        belief = np.random.default_rng(0).dirichlet(np.ones(dbn.n_latent_states))
+        before = belief.copy()
+        stage = {"Benign": 0.1, "Probe_Recon": 0.0, "Foothold_Exploit": 0.2, "Escalation_Priv": 0.7}
+        guided = guide_belief(dbn, belief, plugin.target_node, stage)
+
+        np.testing.assert_array_equal(belief, before)
+        for state, p in dbn.marginal_probs(guided, plugin.target_node).items():
+            self.assertAlmostEqual(p, stage[state], places=6)
+        col = dbn._state_grid[:, dbn.latent_pos[plugin.target_node]]
+        rows = col == dbn.nodes[plugin.target_node].state_to_idx["Escalation_Priv"]
+        np.testing.assert_allclose(guided[rows] / guided[rows].sum(), belief[rows] / belief[rows].sum(), atol=1e-9)
+
+    def test_stream_plugin_drops_the_exfiltration_stage(self):
+        from cadbn.domains import CyberAITStreamPlugin
+
+        plugin = CyberAITStreamPlugin()
+        dbn = plugin.build_base_dbn()
+        self.assertEqual(dbn.n_latent_states, 32)
+        self.assertNotIn("Exfil_Impact", dbn.nodes[plugin.target_node].states)
+        res = evaluate_counterfactuals(dbn, plugin.counterfactual_suite())
+        self.assertEqual((res["directional_flip_rate"], res["explaining_away_accuracy"]), (1.0, 1.0))
+
+    def test_training_chunks_skip_unscored_windows_and_keep_time_order(self):
+        from cadbn.domains.cyber_ait_ads.data_loader import stream_training_chunks
+
+        df = pd.DataFrame({"entity_id": "fox", "t": range(25), "scored": [True] * 10 + [False] * 3 + [True] * 12})
+        out = stream_training_chunks(df, length=8)
+        self.assertEqual(out.groupby("entity_id", sort=False).size().tolist(), [8, 2, 8, 4])
+        self.assertTrue(out["scored"].all())
+        self.assertEqual(out["stream_t"].tolist(), [*range(10), *range(13, 25)])
+        self.assertTrue((out.groupby("entity_id")["t"].min() == 0).all())
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ import hashlib
 import json
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from cadbn.llm.ollama_client import OllamaClient
 from cadbn.rag.corpus import EvidenceCorpus, EvidenceDocument

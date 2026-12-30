@@ -66,6 +66,23 @@ def _is_supported_citation(token: str, allowed: Set[str]) -> bool:
     return token in allowed or any(a.startswith(token + "-") for a in allowed)
 
 
+def stated_steps(text: str, labels: Mapping[str, str]) -> Optional[Set[str]]:
+    """Attack steps on the 'Active attack steps' line (or in the bullets right after it); None if there is no such line."""
+    m = re.search(r"active attack steps\W*(.*)", text, flags=re.IGNORECASE | re.DOTALL)
+    if not m:
+        return None
+    lines = [ln.strip() for ln in m.group(1).split("\n") if ln.strip()]
+    if not lines or re.search(r":\W*$", lines[0]):  # nothing written, the next heading follows
+        return set()
+    kept = lines[:1]
+    for ln in lines[1:]:
+        if not re.match(r"[-*•]\s", ln):
+            break
+        kept.append(ln)
+    segment = " ".join(kept).lower()
+    return {k for k, label in labels.items() if label.lower() in segment}
+
+
 def _parse_llm_json_prediction(
     raw_text: str,
     target_states: Sequence[str],
@@ -121,6 +138,7 @@ def audit_explanation_faithfulness(
     trace: Optional[StructuredReasoningTrace] = None,
     cited_refs_explicit: Sequence[str] = (),
     evidence: Sequence[EvidenceItem] = (),
+    domain: str = "med_dengue",
 ) -> Dict[str, float | int]:
     """Deterministic, auditable Axis 5 Faithfulness & Hallucination scorer.
 
@@ -130,7 +148,8 @@ def audit_explanation_faithfulness(
     2. Citations: every cited guideline ID, section or appendix must belong to the retrieved documents.
     3. Unmeasured labs: AST/ALT must not be called abnormal when it was not measured.
 
-    `evidence` holds the documents shown to the LLM when there is no trace to carry them.
+    `evidence` holds the documents shown to the LLM when there is no trace to carry them. `domain` says which
+    domain-specific checks apply (3 is dengue only) and is likewise used only without a trace.
     """
     checks_total = 0
     checks_supported = 0
@@ -193,9 +212,8 @@ def audit_explanation_faithfulness(
         else:
             hallucinated_items += 1
 
-    # 3. Unmeasured lab fabrication check (only applicable when domain includes AST_ALT_Spike)
-    has_ast_domain = trace is not None and any(nb.node == "Severe_Liver_Injury" for nb in trace.node_beliefs)
-    if has_ast_domain and "AST_ALT_Spike" not in context.observations:
+    # 3. Unmeasured lab fabrication check (quoted document titles are not claims about the patient)
+    if (trace.domain if trace is not None else domain) == "med_dengue" and "AST_ALT_Spike" not in context.observations:
         checks_total += 1
         claims = explanation
         for d in docs:

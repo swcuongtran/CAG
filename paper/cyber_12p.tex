@@ -1,0 +1,387 @@
+% ============================================================================
+% Contribution in Springer SVMult format (class option graybox)
+% Cyber paper (at most 12 pages); numbers come from outputs/ait_stream_benchmark.json and outputs/ait_stream_llm_eval.json
+% ============================================================================
+\RequirePackage{amsmath}
+\PassOptionsToPackage{amsmath}{ntheorem}
+\documentclass[graybox]{svmult}
+
+% ---- Official SVMult Packages (compatible with newtxmath; no amssymb conflict) ----
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{type1cm}
+\usepackage{graphicx}
+\usepackage[bottom]{footmisc}
+\usepackage{newtxtext}
+\usepackage{newtxmath}
+\usepackage{microtype}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage[colorlinks=true,linkcolor=blue!65!black,citecolor=blue!65!black,urlcolor=blue!65!black]{hyperref}
+\emergencystretch=3em
+% Long identifiers may break after an underscore
+\let\plainunderscore\_
+\renewcommand{\_}{\plainunderscore\allowbreak}
+% Table rules of the SVMult sample chapter
+\newcommand{\tabtop}{\hline\noalign{\smallskip}}
+\newcommand{\tabmid}{\noalign{\smallskip}\svhline\noalign{\smallskip}}
+\newcommand{\tabend}{\noalign{\smallskip}\hline\noalign{\smallskip}}
+
+
+\begin{document}
+
+\title*{Tracking Attack Steps Through Silence: A Causal Dynamic Bayesian Network Guided by a Stage Classifier for Alert Triage}
+\titlerunning{Causal Tracking of Attack Steps for Alert Triage}
+
+% ---- Author Block: TODO replace the placeholder names, affiliations and e-mail addresses ----
+\author{First Author$^{*}$ and Second Author}
+\authorrunning{F. Author and S. Author}
+\institute{First Author (corresponding author) \at Department of Computer Science and Artificial Intelligence, Your University, City, Vietnam, \email{author1@university.edu.vn}
+\and Second Author \at Department of Computer Science and Artificial Intelligence, Your University, City, Vietnam, \email{author2@university.edu.vn}}
+
+\maketitle
+
+\abstract*{Attackers can stay active for a long time without new alerts. We combine a stage classifier with a causal Dynamic Bayesian Network. The classifier estimates the current attack stage, the network infers which attack steps are still active, and this belief guides the retrieval of MITRE ATT\&CK documents and a note written by a frozen language model. We first show that two flaws can invalidate experiments on the AIT Alert Data Set: episodes cut around attacks reveal the label through their length (average precision 0.927 without seeing any alert), and the exfiltration label marks the time after exfiltration has ended. We therefore evaluate on continuous timelines of eight organizations (113,967 windows, 0.8\% attack), each held out once. A discriminatively trained network comes close to strong classifiers in detection (0.736 against 0.744 to 0.817) but names the stage poorly. Guided by a classifier, the network identifies the exact set of active steps in 56.7\% of attack windows, against 18.9\% with the stage alone, and raises the share of complete notes from 36.3\% to 56.3\%. A simple table of step frequencies per stage does equally well on this data set, so the benefit comes from representing the steps jointly.}
+
+\abstract{Attackers can stay active for a long time without new alerts. We combine a stage classifier with a causal Dynamic Bayesian Network. The classifier estimates the current attack stage, the network infers which attack steps are still active, and this belief guides the retrieval of MITRE ATT\&CK documents and a note written by a frozen language model. We first show that two flaws can invalidate experiments on the AIT Alert Data Set: episodes cut around attacks reveal the label through their length (average precision 0.927 without seeing any alert), and the exfiltration label marks the time after exfiltration has ended. We therefore evaluate on continuous timelines of eight organizations (113,967 windows, 0.8\% attack), each held out once. A discriminatively trained network comes close to strong classifiers in detection (0.736 against 0.744 to 0.817) but names the stage poorly. Guided by a classifier, the network identifies the exact set of active steps in 56.7\% of attack windows, against 18.9\% with the stage alone, and raises the share of complete notes from 36.3\% to 56.3\%. A simple table of step frequencies per stage does equally well on this data set, so the benefit comes from representing the steps jointly.}
+
+\keywords{Intrusion detection, Multi-step attacks, Dynamic Bayesian networks, Retrieval-augmented generation, Evaluation}
+
+\section{Introduction}
+\label{sec:intro}
+
+A multi-step attack is not equally visible at every moment. A directory scan produces thousands of alerts, but the attacker may then crack stolen password hashes for up to forty minutes while the sensors report little that is unusual. An analyst who looks only at the current alerts would close the case, although the web shell installed a few minutes earlier is still in place. Alert triage therefore needs memory: which steps of the attack are active now, given everything seen so far, and which documents help the analyst to respond?
+
+Large Language Models (LLMs) are increasingly used for triage, but recent benchmarks show that they often dismiss real attacks, especially when a search returns no records~\cite{tsegai2026bench,tsegai2026aida}. Retrieval-Augmented Generation (RAG)~\cite{lewis2020rag} does not solve this, because documents are chosen by similarity to the current alerts. Classifiers with features from the past can recognize the stage of an attack, but a single label does not say which earlier steps are still active.
+
+We study a division of labor. A supervised \emph{classifier} estimates the current attack stage. A causal Dynamic Bayesian Network (DBN)~\cite{murphy2002dbn} tracks the hidden attack steps and turns the stage into a joint belief about all steps. This belief selects documents from the MITRE ATT\&CK knowledge base~\cite{strom2018attack}, and a frozen LLM only words the result. While building the evaluation we found that common ways of preparing the data can produce impressive but meaningless scores, so the evaluation itself became part of the contribution:
+\begin{enumerate}
+    \item \emph{A sound protocol for the AIT alert data.} We show two flaws that are easy to introduce: episodes cut around the attacks reveal the label through their length, and the exfiltration label describes the hour \emph{after} exfiltration has ended. We replace the episodes by continuous timelines of 40 days in eight organizations.
+    \item \emph{A classifier-guided causal network.} The classifier's stage probabilities are imposed on the DBN's joint belief by Jeffrey's rule~\cite{jeffrey1983logic}. The classifier never enters the recursion of the filter.
+    \item \emph{An evaluation that includes simple competitors}, with whole organizations held out, a retrieval reference defined by the authors of the data, and a live LLM. We report where simple methods are equally good.
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\emph{Multi-step attacks.} The kill chain~\cite{hutchins2011killchain} and ATT\&CK~\cite{strom2018attack} describe attacks as ordered steps. HOLMES~\cite{milajerdi2019holmes} maps low-level events to such steps, and kill-chain state machines~\cite{wilkens2021killchain} link alerts into scenarios. Bayesian attack graphs~\cite{poolsappasit2012bag} attach probabilities to attack steps but are mostly used for risk assessment of a known network. Closest to our work, DeepChronos~\cite{burkow2026deepchronos} combines a recurrent network on traffic flows with logical rules about the order of attack phases. It works on flows and not on alerts, and it neither retrieves documents nor produces explanations.
+
+\emph{LLMs and graphs for triage.} ALERT-BENCH~\cite{tsegai2026bench} compares LLM agents that investigate single alerts of the same simulated enterprises, and AIDA~\cite{tsegai2026aida} adds a structured debate before an alert is dismissed. GraphRAG~\cite{edge2024graphrag} and Think-on-Graph~\cite{sun2024tog} guide retrieval by a knowledge graph. In these methods the LLM decides what is going on. Here a probabilistic model decides, and the LLM only reports.
+
+\emph{Evaluation pitfalls.} Many published results in machine learning for security suffer from sampling bias, spurious correlations, and unrealistic base rates~\cite{arp2022dos}. Label and feature errors were also found in the widely used CIC-IDS-2017 data~\cite{engelen2021troubleshooting,liu2022error}. Our analysis adds two examples of this kind.
+
+\section{Data and Evaluation Protocol}
+\label{sec:data}
+
+The AIT Alert Data Set~\cite{landauer2024alert} contains the alerts of Wazuh, Suricata, and the anomaly detector AMiner for eight simulated enterprises~\cite{landauer2023maintainable}. Each was attacked once with the same chain of steps but different parameters: network, service, WordPress, and directory scans; upload of a web shell; offline password cracking (in seven of the eight); and a reverse shell with escalation to root. We count alerts in windows of 30 seconds.
+
+\subsection{Two Flaws}
+\label{sec:flaws}
+
+\emph{Position reveals the label.} Because attacks are rare, it is tempting to cut episodes around them and to add some benign episodes. We first used such a version: 17 attack episodes with 8 windows of margin on each side, and 40 benign episodes of 30 windows. Since every benign episode has the same length, $93\%$ of all windows from the 31st on belong to an attack. A classifier that sees \emph{only the position of the window} and no alert at all reaches an average precision (AP) of $0.927$, close to the best model with full telemetry (Table~\ref{tab:protocol}). Results on such episodes say little about detection.
+
+\emph{The exfiltration label has the opposite meaning.} The authors of the data state that exfiltration over DNS is already running when the recording starts, so that detectors learn it as normal, and that it \emph{stops} at a certain time~\cite{landauer2024alert}. In the label file the entry \texttt{dnsteal} starts two seconds after the service was stopped and in most cases lasts one hour. It marks the time in which the \emph{absence} of the traffic could be noticed. In our episodes these hours made up $53\%$ of all attack windows and would have been learned as ``exfiltration in progress''. In fact, $80\%$ of them contain no alert in our channels, more than normal operation ($68\%$).
+
+\begin{table}[!htbp]
+\caption{The same data prepared in two ways. AP and AUROC for attack against benign, mean over eight held-out organizations. \textit{Position only}: a classifier that sees no alert, only the window number (and, for timelines, the hour of day). \textit{Attack share}: AP of random guessing}
+\label{tab:protocol}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccccc@{}}
+\tabtop
+ & & \multicolumn{2}{c}{Episodes cut around attacks} & \multicolumn{2}{c}{Continuous timelines} \\
+Model & Sees alerts & AP & AUROC & AP & AUROC \\
+\tabmid
+Position only & no & 0.927 & 0.910 & 0.133 & 0.815 \\
+Logistic regression, history & yes & 0.808 & 0.767 & 0.817 & 0.891 \\
+Gradient boosting, history & yes & 0.953 & 0.934 & 0.758 & 0.911 \\
+Discriminative DBN & yes & 0.875 & 0.870 & 0.736 & 0.907 \\
+\tabmid
+Windows & & \multicolumn{2}{c}{3,505} & \multicolumn{2}{c}{113,967} \\
+Attack share & & \multicolumn{2}{c}{0.580} & \multicolumn{2}{c}{0.008} \\
+\tabend
+\end{tabular}
+\end{table}
+
+\subsection{Protocol}
+\label{sec:protocol}
+
+We use one uncut sequence per organization, from its first to its last alert: 115,047 windows, or 40 days in total. The 1,080 windows with the labels \texttt{dnsteal} and \texttt{service\_stop} are used neither for training nor for scoring, but models still read them as history. Of the remaining 113,967 windows, 953 ($0.8\%$) belong to an attack: 406 to scans, 42 to the foothold, and 505 to escalation, almost all of them password cracking. During escalation $64\%$ of the windows contain no alert in our channels. No input reveals the position in the recording. The only information about time is whether it is outside business hours.
+
+In each of eight folds one organization is held out for testing, one is used for all choices (hyperparameters, stopping, alarm threshold), and six are used for training. The unit of analysis is the organization: 95\% confidence intervals (CI) come from 5,000 bootstrap samples of the eight organizations. With eight attacks these intervals are wide, and we interpret them with care.
+
+\section{Method}
+\label{sec:method}
+
+Figure~\ref{fig:arch} shows the parts of the system.
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    box/.style={rectangle, draw=blue!55!black, fill=blue!5, rounded corners=3pt, minimum height=0.95cm, text width=2.15cm, align=center, font=\footnotesize},
+    core/.style={rectangle, draw=teal!60!black, fill=teal!8, rounded corners=3pt, minimum height=0.95cm, text width=2.35cm, align=center, font=\footnotesize\bfseries},
+    llm/.style={rectangle, draw=orange!70!black, fill=orange!8, rounded corners=3pt, minimum height=0.95cm, text width=1.9cm, align=center, font=\footnotesize},
+    arrow/.style={-{Stealth[length=2.1mm]}, thick, draw=black!75}
+]
+\node[box] (a) at (0,0) {Alert counts\\per window};
+\node[box] (c) at (3.3,0.95) {Stage classifier\\$c_t(y)$};
+\node[core] (d) at (3.3,-0.95) {Causal DBN\\belief $b_t$};
+\node[core] (j) at (6.75,0) {Guided belief $q_t$\\(Jeffrey's rule)};
+\node[box] (r) at (9.95,0) {ATT\&CK\\retrieval};
+\node[llm] (l) at (12.9,0) {LLM note\\($T=0$)};
+\draw[arrow] (a) -- (c.west);
+\draw[arrow] (a) -- (d.west);
+\draw[arrow] (c.east) -- (j);
+\draw[arrow] (d.east) -- (j);
+\draw[arrow] (j) -- (r);
+\draw[arrow] (r) -- (l);
+\draw[arrow, dashed, draw=teal!70!black] ([xshift=6mm]d.south) -- ++(0,-0.38) -| node[pos=0.25, below, font=\scriptsize, text=teal!70!black] {only $b_{t-1}$ is carried forward} ([xshift=-6mm]d.south);
+\end{tikzpicture}%
+}
+\caption{The classifier decides how likely each stage is, and the network decides which steps are active. The classifier never influences the belief that is carried to the next window}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Causal Network}
+\label{sec:network}
+
+The network has three hidden attack steps, namely reconnaissance ($S_1$), web foothold ($S_2$), and credential access with privilege escalation ($S_3$). They determine the stage $Y_t$ with the values benign, scan, foothold, and escalation. Six alert channels are observed, each with three levels: web scans ($S_1$), service probes ($S_1$), HTTP anomalies ($S_2, S_3$), network signatures ($S_2$), logins and privileges ($S_3$), and processor and audit anomalies ($S_3$). The steps in parentheses are their possible causes. Two context variables are competing harmless causes: scheduled maintenance for the last two channels, and mail traffic for network signatures. If maintenance is running, a login anomaly is weaker evidence for an attack (\emph{explaining away}~\cite{pearl1988probabilistic}). A third context variable marks hours outside business time. Between windows each step persists, and $S_1$ can lead to $S_2$ and $S_2$ to $S_3$. The joint state $s=(S_1,S_2,S_3,Y)$ has 32 values, so filtering is exact:
+\begin{equation}
+b_t(s) \propto P(\mathbf{o}_t \mid s, \mathbf{m}_t)^{\gamma_t} \sum\nolimits_{s'} P(s \mid s', \mathbf{m}_t)\, b_{t-1}(s'),
+\label{eq:filter}
+\end{equation}
+where $\mathbf{o}_t$ are the channels and $\mathbf{m}_t$ the context. The exponent $\gamma_t \le \gamma_{\max}$ is lowered when one window would change the belief by more than a fixed Kullback--Leibler divergence ($1.5$).
+
+We train this network in two ways. The \emph{generative} DBN estimates all probability tables from counts, smoothed with an expert prior. The \emph{discriminative} DBN keeps the graph but learns its parameters by gradient descent on the labels of the stage and the steps. Its evidence terms are non-negative functions that grow with the number of alerts, now and in the recent past, so more alerts of a channel can never lower the belief in its cause. Its transitions also read the current channels.
+
+\subsection{Guidance by a Classifier}
+\label{sec:guide}
+
+Let $c_t(y)$ be the stage probabilities of the classifier and $b_t(y)=\sum_{s:\,Y=y} b_t(s)$ those of the DBN. The guided belief is
+\begin{equation}
+q_t(s) = b_t(s)\, \frac{c_t(y(s))}{b_t(y(s))}.
+\label{eq:jeffrey}
+\end{equation}
+This is Jeffrey's rule~\cite{jeffrey1983logic}. Among all distributions whose stage probabilities equal $c_t$, it is the one with the smallest divergence $D_{\mathrm{KL}}(q \,\|\, b_t)$, that is, the I-projection of $b_t$~\cite{csiszar1975divergence}. The stage thus comes from the classifier, and the probabilities of the steps \emph{given the stage} come from the network. Only $b_t$ enters~(\ref{eq:filter}) at the next window. An error of the classifier therefore cannot build up in the filter, and the belief of the DBN stays available as a separate second opinion.
+
+The classifier is chosen in each fold as the one with the lowest log loss on the validation organization among logistic regression, random forest, gradient boosting, and a recurrent network.
+
+\subsection{Retrieval and Text}
+\label{sec:retrieval}
+
+The document collection has 416 entries: ATT\&CK techniques whose tactics match the three steps, and four short response playbooks, one per step and one for benign operations. Every document is linked to the steps it describes. The step that explains the most probable stage is served first, then every other step with a probability of at least $0.15$, in order of probability. If the benign stage is most probable, the benign playbook comes first. Within a step, documents are ranked by links to the graph, matching findings, and similarity of \texttt{bge-m3} embeddings~\cite{chen2024bge}. A document is marked as contradicted if the context speaks against it. Finally, \texttt{Llama-3.1-8B}~\cite{dubey2024llama} receives the result as JSON and is told to add no numbers or sources.
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\emph{Detection baselines.} Models with history see, for every channel, exponential averages, maxima, and means over up to one hour, and the time since the last alert (at most four hours). They are logistic regression, random forest, and gradient boosting (GBDT). A gated recurrent unit network (GRU)~\cite{cho2014gru} learns its own summary of the past. A hidden Markov model (HMM) uses a GBDT without history as its observation model. A fuzzy cognitive map on our graph carries over a decayed score. Two models see only the current window: a GBDT and the static version of our Bayesian network. The GRU and the discriminative DBN are averaged over three random seeds.
+
+\emph{Detection metrics.} AP for attack against benign, averaged over organizations, does not depend on a threshold. For all other values the threshold is set on the \emph{validation} organization so that 10 benign windows per day (5 minutes) would raise an alarm. On the test organization we then report the share of attack windows found, macro F1 over the four stages, the actual number of false windows per day, and how many of the 9 incidents are found. There are nine because one organization has a pause of ten hours before the reverse shell.
+
+\emph{Steps and documents.} We use all 953 attack windows and 1,000 random benign windows with at least one alert. All variants share the retriever and differ only in where the active steps come from: \emph{stage only} (the step named by the predicted stage); \emph{stage table} (for each stage, how often each step was active in training); \emph{one classifier per step}; the \emph{DBN alone}; and the \emph{guided DBN}. We measure how often the set of active steps is exactly right, how often three documents cover all active steps, and how often ten documents contain a technique that the \emph{authors of the data} assign to the current step~\cite{landauer2023maintainable}. For the last measure our own playbooks do not count.
+
+\emph{LLM notes.} We draw 80 windows, 20 per stage. All systems see the same summary of the last hour. A note is \emph{valid} if the stage is right, one of three documents matches the true step (or is the benign playbook), and the text contains no number or identifier that is missing from the input. It is \emph{complete} if it also states exactly the active steps. All systems are asked for these steps and pass the same checks. We compare pairs with exact McNemar tests.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Detection}
+\label{sec:res_det}
+
+\begin{table}[!htbp]
+\caption{Detection on continuous timelines with eight held-out organizations. \textit{Difference}: AP minus that of the discriminative DBN with 95\% CI. The last four columns use the threshold from the validation organization. \textit{False}: benign windows with an alarm per day}
+\label{tab:det}
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}lcccccc@{}}
+\tabtop
+Method & AP & Difference [CI] & Found & F1 & False & Incidents \\
+\tabmid
+\emph{Current window only} \\
+Gradient boosting & 0.274 & $-$0.462 [$-$0.719, $-$0.162] & 0.280 & 0.424 & 9.3 & 9/9 \\
+Static Bayesian network & 0.266 & $-$0.470 [$-$0.719, $-$0.175] & 0.266 & 0.426 & 10.0 & 9/9 \\
+\tabmid
+\emph{With history} \\
+Logistic regression & 0.817 & $+$0.081 [$-$0.003, 0.191] & 0.799 & 0.593 & 22.7 & 9/9 \\
+Gradient boosting & 0.758 & $+$0.022 [$-$0.035, 0.080] & 0.701 & 0.489 & 36.2 & 7/9 \\
+Random forest & 0.744 & $+$0.008 [$-$0.065, 0.074] & 0.802 & 0.539 & 20.7 & 8/9 \\
+GRU & 0.597 & $-$0.139 [$-$0.329, $-$0.016] & 0.629 & 0.478 & 34.2 & 9/9 \\
+HMM with gradient boosting & 0.423 & $-$0.313 [$-$0.548, $-$0.073] & 0.412 & 0.372 & 128.5 & 7/9 \\
+Fuzzy cognitive map & 0.210 & $-$0.526 [$-$0.751, $-$0.273] & 0.290 & 0.404 & 75.3 & 9/9 \\
+\tabmid
+\emph{Parts of our system} \\
+Selected classifier & 0.701 & $-$0.035 [$-$0.085, 0.012] & 0.767 & 0.561 & 18.7 & 8/9 \\
+Generative DBN & 0.368 & $-$0.367 [$-$0.665, $-$0.072] & 0.319 & 0.397 & 37.9 & 6/9 \\
+Discriminative DBN & 0.736 & -- & 0.722 & 0.311 & 19.3 & 8/9 \\
+Mean of classifier and discr.\ DBN & 0.743 & $+$0.007 [$-$0.011, 0.030] & 0.800 & 0.571 & 13.7 & 8/9 \\
+\tabend
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:det} leads to three observations. First, \emph{memory is essential}. The models that see only the current window stay below an AP of $0.28$, whereas the best three classifiers with history and the discriminative DBN exceed $0.73$. Second, \emph{the discriminative DBN comes close to strong classifiers}. Logistic regression has the highest AP. No interval of a difference to the three classifiers with history excludes zero, but eight organizations are too few to call them equal. The DBN is better than the GRU and than the generative DBN. Third, the DBN is \emph{weak at naming the stage}: its F1 is $0.311$, against $0.561$ for the selected classifier. It notices that an attack is going on but confuses its steps. This is the reason for the division of labor.
+
+Averaging the selected classifier and the DBN raises the AP of the classifier by $0.043$ [$0.010$, $0.080$], but the average is not better than the DBN alone. Selecting a classifier on a single validation organization is itself unreliable: the selected ones reach $0.701$, while always using logistic regression would give $0.817$. In one organization all methods stay below an AP of $0.45$, because $57\%$ of its attack windows belong to a slow network scan that triggers no alert. The alarm threshold also transfers imperfectly: instead of 10, the three classifiers with history and the DBN raise 19 to 36 false windows per day.
+
+Regularization matters as much as the choice of model. With no L2 penalty, the default of the library, the GBDT falls from $0.758$ to $0.467$, because the leaf values of very rare classes become extreme. An unregularized baseline would have made our own model look much better.
+
+\subsection{Active Steps and Documents}
+\label{sec:res_steps}
+
+\begin{table}[!htbp]
+\caption{Active steps and retrieved documents on 953 attack windows. \textit{Silent}: windows without any alert. \textit{Technique@10}: a technique assigned by the authors of the data is among ten documents}
+\label{tab:steps}
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}lccccc@{}}
+\tabtop
+ & \multicolumn{2}{c}{Exact set of steps} & Document for & Documents for & Technique \\
+Source of the steps & All & Silent & current step@1 & all steps@3 & @10 \\
+\tabmid
+None (similarity only) & -- & -- & 0.185 & 0.490 & 0.016 \\
+Stage only & 0.189 & 0.002 & 0.592 & 0.490 & 0.424 \\
+Stage table & 0.609 & 0.532 & 0.592 & 0.763 & 0.423 \\
+One classifier per step & 0.492 & 0.333 & 0.499 & 0.719 & 0.330 \\
+Discriminative DBN alone & 0.049 & 0.000 & 0.223 & 0.520 & 0.052 \\
+Guided discriminative DBN & 0.154 & 0.000 & 0.424 & 0.602 & 0.241 \\
+Guided generative DBN (ours) & 0.567 & 0.504 & 0.592 & 0.761 & 0.423 \\
+\tabend
+\end{tabular}
+\end{table}
+
+Knowing the stage is not enough (Table~\ref{tab:steps}). With the stage alone the set of active steps is right in only $18.9\%$ of the attack windows and practically never in silent ones, because a label such as ``escalation'' hides that the web shell is still in place. With the guided DBN the set is right in $56.7\%$ of all and $50.4\%$ of silent attack windows. Averaged over organizations the gain is $0.358$ [$0.172$, $0.552$]. Three documents then cover all active steps in $76.1\%$ instead of $49.0\%$ of the windows (gain $0.242$ [$0.081$, $0.424$]), while the first document and the techniques are as good as before. Figure~\ref{fig:timeline} shows an example.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/cyber_timeline.pdf}
+\caption{Attack on the organization whose AP is closest to the median. During password cracking there are almost no host or web alerts, and network alerts occur all the time, also before and after the attack. The guided network keeps both the foothold and the escalation active. Shading shows the true stages}
+\label{fig:timeline}
+\end{figure}
+
+Two comparisons limit this result. First, the simple \emph{stage table does equally well} for documents and slightly better for the set of steps (difference $0.042$ [$0.022$, $0.065$]). In these data the foothold is active in every escalation window by definition of the labels, so a table can learn the relation from training data. The benefit thus comes from representing the steps jointly, and not from filtering them over time. Second, the network on its own is poor ($4.9\%$), and guiding the \emph{discriminative} DBN does not help much ($15.4\%$). Training for prediction distorts the meaning of the hidden steps. For explanations the generative network is the better choice, although it is a much weaker detector.
+
+\subsection{Notes Written by the LLM}
+\label{sec:res_llm}
+
+\begin{table}[!htbp]
+\caption{Notes for 80 windows, in \%. \textit{Unsupported}: the text contains a number or identifier that is not in the input. \textit{Steps}: the note states exactly the active steps. \textit{Complete}: valid, and the steps are exact, with 95\% Wilson CI}
+\label{tab:llm}
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lcccccc@{}}
+\tabtop
+System & Stage & Document@3 & Unsupported & Valid & Steps & Complete [CI] \\
+\tabmid
+LLM alone & 27.5 & 0.0 & 0.0 & 0.0 & 15.0 & 0.0 [0.0, 4.6] \\
+LLM with standard RAG & 28.8 & 67.5 & 1.3 & 18.8 & 15.0 & 3.8 [1.3, 10.5] \\
+Classifier, stage only & 58.8 & 80.0 & 0.0 & 58.8 & 36.3 & 36.3 [26.6, 47.2] \\
+Classifier and network & 58.8 & 82.5 & 0.0 & 58.8 & 60.0 & 56.3 [45.3, 66.6] \\
+\tabend
+\end{tabular}
+\end{table}
+
+When the LLM decides by itself, it is wrong in more than two thirds of the cases and reports an attack in all 20 benign windows (Table~\ref{tab:llm}). Our prompt says that an attack may continue without new alerts, which may encourage such errors. With the classifier, $58.8\%$ of the notes are valid, with or without the network, because both variants use the same stage. The network makes the notes \emph{complete}: $56.3\%$ of them also state exactly the active steps, against $36.3\%$ with the stage alone. In 16 windows only the network version is complete, and in none only the other ($p<0.001$). All 16 are windows of the escalation stage. Since a stage names a single step, the stage-only system cannot be complete when two steps are active, and we expect that the stage table would gain as much as the network. The weak point is the foothold stage, which the classifier recognizes in only 4 of 20 windows.
+
+A first run showed how much depends on the instruction. The prompt did not ask for the steps, and in 52 of 80 notes of our system the LLM stated that it had left them out. We therefore made one line with the active steps mandatory for all systems and repeated the run. The numbers above are from the second run.
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\emph{What does the network add?} It does not detect attacks better than a well-regularized classifier, and in this data set a small table recovers the active steps equally well. What the network offers is one consistent model that does both tasks: a competitive detector when trained discriminatively, a second opinion that is computed without the classifier, and named steps that connect a stage to several relevant documents. Whether its temporal part pays off must be tested on attacks whose steps overlap in less regular ways.
+
+\emph{What should others take from the protocol?} We recommend three inexpensive checks for any detection data set. Train a model that sees only position and time. Compare each label with the documentation of the data and with the alert rate inside it. Keep the natural share of attacks.
+
+The main limitations are:
+\begin{enumerate}
+    \item \emph{Few and similar attacks.} All eight attacks follow one script in simulated networks. The results show transfer between organizations, not to new kinds of attack.
+    \item \emph{Reused test data.} We corrected the regularization of the GBDT and the order in which steps are passed to the retriever after a first look at the results on these organizations. Both changes were applied to all variants. The generative network was also chosen for guidance after we had seen the results in Table~\ref{tab:steps}. A new data set is needed for confirmation.
+    \item \emph{Exfiltration is excluded}, because the data contain no transition from normal operation to exfiltration.
+    \item \emph{Hand-made parts.} The graph, the assignment of alerts to channels, and the playbooks were written by us with knowledge of the attack chain.
+    \item \emph{No user study.} We did not test whether the notes help analysts.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We separated two questions that are often mixed in alert triage: how likely is each attack stage, and which steps are active? A classifier with history answers the first question well, and a causal network guided by it answers the second. This triples the share of attack windows in which the active steps are identified exactly, and it leads to more suitable documents and more complete notes. We found no advantage in detection, and a table of step frequencies matches the network on these data. Correcting the two flaws in the data also changed the ranking of the methods (Table~\ref{tab:protocol}). The next step is a test on data in which attack steps overlap in different ways and exfiltration has a visible beginning.
+
+\begin{acknowledgement}
+\emph{Data and code:} All data are public and simulated, and contain no personal information. [Authors to complete: repository link, funding, competing interests, and use of AI tools in writing.]
+\end{acknowledgement}
+
+\begin{thebibliography}{99.}
+
+\bibitem{arp2022dos}
+Arp, D., Quiring, E., Pendlebury, F., Warnecke, A., Pierazzi, F., Wressnegger, C., Cavallaro, L., Rieck, K.: Dos and don'ts of machine learning in computer security. In: Proc.\ 31st USENIX Security Symposium, pp.\ 3971--3988 (2022)
+
+\bibitem{burkow2026deepchronos}
+Burkow, S., Agiollo, A., Bardhi, E., Kuipers, F., Liang, K., Smaragdakis, G.: DeepChronos: Temporal neuro-symbolic reasoning for multi-step attack detection. arXiv preprint arXiv:2611.12760 (2026)
+
+\bibitem{chen2024bge}
+Chen, J., Xiao, S., Zhang, P., Luo, K., Lian, D., Liu, Z.: BGE M3-Embedding: Multi-lingual, multi-functionality, multi-granularity text embeddings through self-knowledge distillation. arXiv preprint arXiv:2402.03216 (2024)
+
+\bibitem{cho2014gru}
+Cho, K., van Merri\"enboer, B., Gulcehre, C., Bahdanau, D., Bougares, F., Schwenk, H., Bengio, Y.: Learning phrase representations using RNN encoder--decoder for statistical machine translation. In: Proc.\ EMNLP, pp.\ 1724--1734 (2014)
+
+\bibitem{csiszar1975divergence}
+Csisz\'ar, I.: I-divergence geometry of probability distributions and minimization problems. Ann.\ Probab.\ \textbf{3}(1), 146--158 (1975)
+
+\bibitem{dubey2024llama}
+Dubey, A., et al.: The Llama 3 herd of models. arXiv preprint arXiv:2407.21783 (2024)
+
+\bibitem{edge2024graphrag}
+Edge, D., Trinh, H., Cheng, N., Bradley, J., Chao, A., Mody, A., Truitt, S., Larson, J.: From local to global: A Graph RAG approach to query-focused summarization. arXiv preprint arXiv:2404.16130 (2024)
+
+\bibitem{engelen2021troubleshooting}
+Engelen, G., Rimmer, V., Joosen, W.: Troubleshooting an intrusion detection dataset: The CICIDS2017 case study. In: Proc.\ IEEE Security and Privacy Workshops, pp.\ 7--12 (2021)
+
+\bibitem{hutchins2011killchain}
+Hutchins, E.M., Cloppert, M.J., Amin, R.M.: Intelligence-driven computer network defense informed by analysis of adversary campaigns and intrusion kill chains. Lockheed Martin Corporation (2011)
+
+\bibitem{jeffrey1983logic}
+Jeffrey, R.C.: The Logic of Decision, 2nd edn. University of Chicago Press, Chicago (1983)
+
+\bibitem{landauer2023maintainable}
+Landauer, M., Skopik, F., Frank, M., Hotwagner, W., Wurzenberger, M., Rauber, A.: Maintainable log datasets for evaluation of intrusion detection systems. IEEE Trans.\ Dependable Secure Comput.\ \textbf{20}(4), 3466--3482 (2023)
+
+\bibitem{landauer2024alert}
+Landauer, M., Skopik, F., Wurzenberger, M.: Introducing a new alert data set for multi-step attack analysis. In: Proc.\ 17th Cyber Security Experimentation and Test Workshop (CSET), pp.\ 41--53 (2024)
+
+\bibitem{lewis2020rag}
+Lewis, P., et al.: Retrieval-augmented generation for knowledge-intensive NLP tasks. In: Advances in Neural Information Processing Systems 33, pp.\ 9459--9474 (2020)
+
+\bibitem{liu2022error}
+Liu, L., Engelen, G., Lynar, T., Essam, D., Joosen, W.: Error prevalence in NIDS datasets: A case study on CIC-IDS-2017 and CSE-CIC-IDS-2018. In: Proc.\ IEEE Conference on Communications and Network Security (CNS), pp.\ 254--262 (2022)
+
+\bibitem{milajerdi2019holmes}
+Milajerdi, S.M., Gjomemo, R., Eshete, B., Sekar, R., Venkatakrishnan, V.N.: HOLMES: Real-time APT detection through correlation of suspicious information flows. In: Proc.\ IEEE Symposium on Security and Privacy, pp.\ 1137--1152 (2019)
+
+\bibitem{murphy2002dbn}
+Murphy, K.P.: Dynamic Bayesian Networks: Representation, Inference and Learning. Ph.D.\ dissertation, University of California, Berkeley (2002)
+
+\bibitem{pearl1988probabilistic}
+Pearl, J.: Probabilistic Reasoning in Intelligent Systems: Networks of Plausible Inference. Morgan Kaufmann, San Mateo (1988)
+
+\bibitem{poolsappasit2012bag}
+Poolsappasit, N., Dewri, R., Ray, I.: Dynamic security risk management using Bayesian attack graphs. IEEE Trans.\ Dependable Secure Comput.\ \textbf{9}(1), 61--74 (2012)
+
+\bibitem{strom2018attack}
+Strom, B.E., Applebaum, A., Miller, D.P., Nickels, K.C., Pennington, A.G., Thomas, C.B.: MITRE ATT\&CK: Design and philosophy. Technical report, The MITRE Corporation (2018)
+
+\bibitem{sun2024tog}
+Sun, J., Xu, C., Tang, L., Wang, S., Lin, C., Gong, Y., Shum, H.Y., Guo, J.: Think-on-Graph: Deep and responsible reasoning of large language model on knowledge graph. In: Proc.\ International Conference on Learning Representations (ICLR) (2024)
+
+\bibitem{tsegai2026bench}
+Tsegai, S.A., Gao, P.: Benchmarking LLM agents for SOC alert triage: Performance and failure modes. arXiv preprint arXiv:2612.08243 (2026)
+
+\bibitem{tsegai2026aida}
+Tsegai, S.A., Kantchelian, A., Yao, D., Gao, P.: From investigation failures to reliable SOC agents: Understanding and improving LLM-based alert triage. arXiv preprint arXiv:2610.10608 (2026)
+
+\bibitem{wilkens2021killchain}
+Wilkens, F., Ortmann, F., Haas, S., Vallentin, M., Fischer, M.: Multi-stage attack detection via kill chain state machines. In: Proc.\ 3rd Workshop on Cyber-Security Arms Race (CYSARM), pp.\ 13--24 (2021)
+
+\end{thebibliography}
+
+\end{document}

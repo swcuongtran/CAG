@@ -18,7 +18,7 @@ Tổng dung lượng thô sau khi tải và giải nén đầy đủ: **~4.3 GiB
 
 ## 2. Yêu cầu trước khi tải
 
-- **Python** 3.11+ đã cài các gói trong `requirements.txt` (cần có `pandas`, `numpy`, `pyarrow`, `scikit-learn`, `scipy`, `torch`, `requests`, `neo4j`).
+- **Python** 3.10+ đã cài các gói trong `requirements.txt` (cần có `pandas`, `numpy`, `pyarrow`, `scikit-learn`, `scipy`, `torch`, `requests`, `neo4j`).
 - **Dung lượng ổ đĩa trống tối thiểu:** `6 GB` (để chứa file `.zip`, file giải nén, `.parquet` trung gian và cache vector).
 - **Ollama** (tùy chọn nếu chỉ tải data; **bắt buộc** khi tạo vector embedding `bge-m3` hoặc chạy đánh giá LLM `llama3.1:8b`):
   ```powershell
@@ -31,7 +31,7 @@ Tổng dung lượng thô sau khi tải và giải nén đầy đủ: **~4.3 GiB
 
 ## 3. Cách 1 (Khuyến nghị): Tải tự động bằng script
 
-Script [download_cyber_data.py](file:///c:/Users/Admin/Desktop/CA-DBN/scripts/download_cyber_data.py) hỗ trợ tải lại an toàn (**idempotent** — tự động bỏ qua file đã tải đủ dung lượng và chỉ giải nén một lần nhờ file đánh dấu `.extracted_ok`).
+Script [download_cyber_data.py](file:///c:/Users/Admin/Desktop/CA-DBN/scripts/download_cyber_data.py) hỗ trợ tải lại an toàn (**idempotent** — tự động bỏ qua file đã tải đủ dung lượng và chỉ giải nén một lần nhờ file đánh dấu `.extracted_ok`). Sau khi giải nén có thể xóa 2 file `.zip` (~410 MiB); script sẽ không tải lại.
 
 ### Tải trọn bộ cả 3 nguồn dữ liệu
 ```powershell
@@ -124,7 +124,7 @@ data/cyber/
 
 ---
 
-## 6. Tiền xử lý & tạo tập chia Train/Val/Test (không rò rỉ)
+## 6. Tiền xử lý & tạo tập chia Train/Val/Test
 
 Chạy script [prepare_cyber_splits.py](file:///c:/Users/Admin/Desktop/CA-DBN/scripts/prepare_cyber_splits.py) để gom cửa sổ chuỗi thời gian và lưu cache `.parquet`:
 
@@ -138,13 +138,20 @@ Kết quả chuẩn cần thấy:
   - `Val` (1 tổ chức: `wardbeck`): `395` dòng (`7` episodes)
   - `Test` (2 tổ chức chưa từng thấy: `wheeler`, `wilson`): `774` dòng (`15` episodes)
   - File cache sinh ra: `data/cyber/ait_ads/ait_ads_windows_v2_30s.parquet`
+- **AIT-ADS dạng dòng thời gian liên tục (cửa sổ 30s, nên dùng bản này):**
+  - `115,047` cửa sổ (khoảng 40 ngày, 8 tổ chức), `113,967` cửa sổ được tính điểm, `953` cửa sổ tấn công
+  - Tạo tự động khi chạy `run_ait_stream_benchmark.py`, cache: `data/cyber/ait_ads/ait_ads_stream_v1_30s.parquet`
+
+> **Hai lỗi của bản cắt episode ở trên:** (1) mọi episode lành tính dài đúng 30 cửa sổ, nên vị trí cửa sổ tiết lộ nhãn; (2) nhãn `dnsteal` đánh dấu khoảng thời gian **sau khi** việc tuồn dữ liệu đã dừng, không phải lúc đang diễn ra. Bản dòng thời gian không tính điểm các cửa sổ `dnsteal`/`service_stop` và bỏ giai đoạn exfiltration.
 - **DistriNet Improved CIC-IDS2017 (Protected-Host Chronological Split, cửa sổ 20s):**
   - `Train`: `2,820` dòng (`188` episodes)
   - `Val`: `915` dòng (`61` episodes)
   - `Test`: `915` dòng (`61` episodes)
   - File cache sinh ra: `data/cyber/distrinet_cicids2017/cicids_soc_v2_{train,val,test}_20s.parquet`
 
-> Lưu ý: nếu sau khi clone repo đã có sẵn các file `.parquet` trên và `labels.csv`, bạn **có thể chạy ngay benchmark** mà không cần giải nén lại ~3.9 GiB log thô.
+> Lưu ý: các file `.parquet` không nằm trong repo (`data/` bị gitignore). Nếu bạn chép chúng và `labels.csv` từ máy khác sang, benchmark chạy được mà không cần ~3.9 GiB log thô.
+>
+> CIC-IDS2017 không có khoảng đệm giữa các tập: 8/61 episode test nằm ngay cạnh một episode train/val của cùng máy (3/26 episode có tấn công).
 
 ---
 
@@ -177,11 +184,17 @@ python scripts/ingest_cyber_to_neo4j.py --push --uri bolt://localhost:7687 --use
 python -m unittest tests.test_cadbn_suite.TestCoreDBNProperties tests.test_cadbn_suite.TestMCCDDBNAndCyberDomains
 
 # 2. Benchmark đầy đủ (AIT-ADS + DistriNet CIC-IDS2017 + 8-Fold LOOO CV + Ablation)
-#    Tự động lưu checkpoint vào outputs/cyber_full_benchmark.json
+#    Tự động lưu checkpoint vào outputs/cyber_full_benchmark.json. File này đã có sẵn kết quả trong repo nên lệnh
+#    dưới sẽ KHÔNG chạy lại; muốn chạy lại từ đầu thì đổi tên file đó trước.
 python -u scripts/run_cyber_full_benchmark.py
 
 # 3. Đánh giá live LLM (Llama-3.1-8B) trên 60 ca phân tầng
 python -u scripts/run_cyber_llm_eval.py
+
+# 4. Dòng thời gian liên tục: huấn luyện, bảng kết quả, đánh giá LLM
+python -u scripts/run_ait_stream_benchmark.py
+python scripts/run_ait_stream_report.py
+python -u scripts/run_ait_stream_llm_eval.py
 ```
 
 ---

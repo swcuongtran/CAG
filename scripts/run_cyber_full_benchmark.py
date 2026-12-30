@@ -39,10 +39,7 @@ from cadbn.core.dbn import TwoSliceDBN
 from cadbn.core.disagreement import compute_js_divergence
 from cadbn.core.discretizer import LeakageFreeDiscretizer
 from cadbn.core.graph_reasoning import ContextualGraphReasoner
-from cadbn.core.mc_cd_dbn import (
-    MonotonicContinuousDiscreteDBN,
-    enrich_df_with_causal_trajectory_features,
-)
+from cadbn.core.mc_cd_dbn import MonotonicContinuousDiscreteDBN
 from cadbn.core.schema import NodeRole, ReasoningPath
 from cadbn.domains import CyberAITADSPlugin, CyberCICIDSPlugin
 from cadbn.domains.cyber_ait_ads.data_loader import ALL_SCENARIOS, load_ait_ads_splits
@@ -178,7 +175,6 @@ def _evaluate_contraindication_safety(
 
     y_should_block: List[int] = []
     dbn_blocked: List[int] = []
-    b4_blocked: List[int] = []
     gbdt_rag_blocked: List[int] = []
 
     row_cursor = 0
@@ -288,7 +284,6 @@ def evaluate_single_domain(
 
     tr_disc = _prepare_disc_df(plugin, train_df, discretizer)
     va_disc = _prepare_disc_df(plugin, val_df, discretizer)
-    te_disc = _prepare_disc_df(plugin, test_df, discretizer)
 
     # 1. Fit Generative Count-CPT 2T-DBN on Train
     gen_dbn = base_dbn.fit_parameters(
@@ -335,7 +330,6 @@ def evaluate_single_domain(
 
     # Ordered test row metadata aligned with test_seqs iteration
     ordered_eids = sorted(test_seqs.keys())
-    ordered_rows_idx: List[int] = []
     te_sorted = test_df.sort_values(["entity_id", "t"]).reset_index(drop=True)
     y_true_all = te_sorted[target_node].astype(str).tolist()
     ent_all = te_sorted["entity_id"].astype(str).tolist()

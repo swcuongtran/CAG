@@ -16,7 +16,7 @@ python -m unittest discover -s tests -v
 python -m unittest tests.test_cadbn_suite.TestCoreDBNProperties.test_determinism_and_kl_bound
 python -m pytest tests/test_cadbn_suite.py -k kl_bound
 
-# PdM + cyber domains only (synthetic data)
+# PdM (synthetic) + CICIDS (real if data/cyber/ is present, otherwise synthetic with a warning)
 python scripts/run_demo.py             # add --no-fallback to require live Ollama
 python scripts/run_benchmark.py --entities 60 --out outputs/benchmark_report.json
 
@@ -34,6 +34,17 @@ python scripts/run_sudden_change_eval.py
 
 # Retrieval, confusion matrix, disagreement, risk-coverage, case study and run times for the paper (needs the real dataset, ~90s)
 python scripts/run_paper_tables.py
+
+# Real cyber data (~4 GB, public) and its benchmark; see docs/CYBER_DATA_GUIDE.md
+python scripts/download_cyber_data.py && python scripts/prepare_cyber_splits.py
+python -u scripts/run_cyber_full_benchmark.py   # skips every part already in outputs/cyber_full_benchmark.json
+python -u scripts/run_cyber_extended_baselines.py  # every baseline on 8 leave-one-org-out folds + CICIDS, 3 seeds, CPU, ~25 min; cached, --refresh to redo
+python -u scripts/run_cyber_llm_eval.py            # 60 windows x 5 methods, needs Ollama, ~35 min
+
+# Continuous AIT-ADS timelines, the experiments of the cyber paper (paper/cyber_12p.tex)
+python -u scripts/run_ait_stream_benchmark.py      # trains every method on 8 folds, cached in data/cyber/stream_cache/; --jobs classic:42 mc:1, --refresh
+python scripts/run_ait_stream_report.py            # tables -> outputs/ait_stream_benchmark.json, ~80s, needs Ollama (bge-m3)
+python -u scripts/run_ait_stream_llm_eval.py       # 80 windows x 4 systems, needs Ollama, ~20 min; resumes after an interruption
 
 # Rebuild the guideline knowledge graph from the PDF, optionally pushing to Neo4j
 python scripts/ingest_pdf_to_neo4j.py --refresh [--push]
@@ -54,6 +65,10 @@ Paper experiments depend on each other's output and need the real dataset: `run_
 **Temporal memory (dengue).** `MedDenguePlugin()` uses all three; `MedDenguePlugin(temporal_memory=False)` is the earlier model, kept as an ablation. Filter settings tuned for one domain are in `dbn.domain_overrides` of the config. Scripts that read `cfg.dbn` directly must call `cfg.for_domain(name)` first; the pipeline and runner do it themselves.
 
 **Red alerts (dengue).** `DomainPlugin.safety_alerts` checks guideline thresholds (`med_dengue/alerts.py`) on `StructuredContext.safety_signals`, which `dengue_safety_signals` in the loader computes from hospital columns that the DBN does not use. Pass `safety_rules=plugin.safety_alerts` to `CAGDBNPipeline` to get `trace.safety_alerts`. The DBN alone rarely reports a shock that starts after the first recorded day, so the `SHOCK_WATCH` alert uses a low shock probability instead.
+
+**Cyber domains.** `cyber_ait_ads` splits by organization and needs the downloaded data; `cyber_cicids` splits by time without a buffer gap. Their benchmark uses `core/mc_cd_dbn.py` (`MonotonicContinuousDiscreteDBN`), a trained model that differs from the dengue DBN: its transitions also read current observations, so the KL cap bounds only the emission update. `core/__init__.py` imports it, so every script needs torch.
+
+**Classifier-guided graph (`cyber_ait_stream`).** `CyberAITStreamPlugin` uses uncut timelines per organization, without the exfiltration stage. A classifier chosen on the validation organization gives the stage; `core/predictor_guidance.py` (`guide_belief`) imposes it on the DBN's joint belief by Jeffrey's rule. This is a read-out only: the guided belief is never carried to the next step. The count-fitted DBN supplies the steps and evidence, `MonotonicContinuousDiscreteDBN` is used for detection only.
 
 **Two inference paths.** `BaselineSuiteRunner._run_cag_dbn` (`baselines/runners.py`) reimplements the pipeline steps for benchmarking instead of calling `CAGDBNPipeline`. Changes to step logic usually belong in both. B1–B5 are in `runners.py`; B6 and B7 are in `evaluation/supplemental.py`; B8 is in `scripts/run_b4_b8_llm_eval.py`.
 
@@ -77,6 +92,10 @@ Paper experiments depend on each other's output and need the real dataset: `run_
 
 - **Stale KG cache:** the cache key covers node names and descriptions, chunk text and the embedding backend. It does not cover CPTs, edges or extraction mode, although contradiction signals are derived from the CPTs. After changing those, run the ingest script with `--refresh`.
 - **Stale Neo4j data:** automatic re-ingest happens only when the document count differs. Use `--push` after content changes.
+- **AIT-ADS window position leaks the label:** every benign episode has exactly 30 windows, so 93% of windows with t >= 30 are attacks. Compare AIT results with `Floor_WindowPosition` in `outputs/cyber_extended_baselines.json`.
+- **AIT-ADS `dnsteal` label:** it covers the time after exfiltration has stopped, not exfiltration in progress. The stream loader leaves these windows out of training and scoring.
+- **GBDT on rare stages:** without an L2 penalty, attack AP on the timelines drops from 0.758 to 0.467. Keep `l2_regularization >= 1`.
+- **Windowed cyber data:** the splits are cached as `.parquet` next to the raw files. Delete those after changing a cyber loader.
 - **Missing values:** dengue marks missing labs `__MISSING__` and drops them so the DBN marginalizes them. `LeakageFreeDiscretizer` instead maps NaN to the first state.
 - **Column naming:** continuous columns end in `_raw`; the benchmark strips that suffix to match DBN node names.
 - **Silent fallback:** with `offline_fallback: true`, an unavailable Ollama yields template text. Check `trace.verbalizer_model` or use `--no-fallback` before reporting LLM results.

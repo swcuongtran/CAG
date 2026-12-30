@@ -12,7 +12,7 @@ A fair, non-strawman Fuzzy Logic baseline operating on the exact same DAG G_0:
 
 from __future__ import annotations
 
-from typing import Dict, List, Literal, Optional, Sequence, Tuple
+from typing import Dict, List, Literal, Optional, Tuple
 
 import networkx as nx
 import numpy as np

@@ -1,9 +1,10 @@
-"""Data loaders for official KU Leuven DistriNet Improved CIC-IDS2017 (60s protected-host windows) & synthetic fallback."""
+"""Data loaders for official KU Leuven DistriNet Improved CIC-IDS2017 (20s protected-host windows) & synthetic fallback."""
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -54,17 +55,17 @@ def load_distrinet_cicids2017_splits(
     window_seconds: int = 20,
     episode_len: int = 15,
     benign_episodes_per_day: int = 36,
-    gap_windows: int = 2,
     use_cache: bool = True,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Build leakage-free 60s protected-host longitudinal windows from official DistriNet CIC-IDS2017 CSVs.
+    """Build 20s protected-host longitudinal windows from official DistriNet CIC-IDS2017 CSVs.
 
     Key anti-leakage protections:
     1. Monitors protected internal enterprise hosts (`192.168.10.*`), NEVER exposing external attacker IPs.
     2. Maps DistriNet `* - Attempted` artifact labels to `Benign` per Engelen et al. (WTMC 2021).
-    3. Chronological Stratified Block Split (60% Train / 20% Val / 20% Test with buffer gap) inside
+    3. Chronological Stratified Block Split (60% Train / 20% Val / 20% Test) inside
        each attack stratum and Monday baseline so every attack tactic appears in Train, Val, and Test
-       without future-to-past temporal leakage.
+       with no shared window. There is NO buffer gap: a test episode can directly follow a train/val
+       episode of the same host.
     """
     ext_p = Path(extracted_dir)
     cache_dir = ext_p.parent
@@ -188,7 +189,7 @@ def load_distrinet_cicids2017_splits(
 
                 ep_rows: List[Dict] = []
                 ep_tactics_seen: List[str] = []
-                host_hash = abs(hash(f"{day_tag}_{host_ip}")) % 10000
+                host_hash = int(hashlib.sha256(f"{day_tag}_{host_ip}".encode("utf-8")).hexdigest(), 16) % 10000
                 eid = f"{day_tag}_H{host_hash:04d}_ep{ep_idx:02d}"
 
                 for local_t, r in enumerate(chunk.itertuples(index=False)):
@@ -303,22 +304,6 @@ def load_distrinet_cicids2017_splits(
         test_df.to_parquet(te_pq, index=False)
 
     return train_df, val_df, test_df
-
-
-def load_cicids2017_windowed(
-    csv_paths: Sequence[str | Path],
-    window_seconds: int = 60,
-    gap_windows: int = 2,
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Compatibility wrapper delegating to `load_distrinet_cicids2017_splits` on the parent directory."""
-    if not csv_paths:
-        raise ValueError("csv_paths must not be empty.")
-    return load_distrinet_cicids2017_splits(
-        extracted_dir=Path(csv_paths[0]).parent,
-        window_seconds=window_seconds,
-        gap_windows=gap_windows,
-        use_cache=False,
-    )
 
 
 def generate_synthetic_cyber_splits(

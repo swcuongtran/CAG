@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
-import pandas as pd
 from scipy.stats import binomtest
 from sklearn.ensemble import HistGradientBoostingClassifier
 
@@ -327,7 +326,7 @@ def main() -> None:
         # 1. B1: LLM-Only
         b1_raw = ollama.generate(f"Domain: cyber_ait_ads\nTelemetry:\n{ctx_json}\nReturn JSON.", system_prompt=b1_sys, json_mode=True)
         b1_pred, b1_probs, b1_expl, b1_refs = _parse_llm_json_prediction(b1_raw, target_states)
-        b1_aud = audit_explanation_faithfulness(b1_expl, ctx, allowed_refs=[], trace=None, cited_refs_explicit=b1_refs)
+        b1_aud = audit_explanation_faithfulness(b1_expl, ctx, allowed_refs=[], trace=None, domain=plugin.name, cited_refs_explicit=b1_refs)
         _score_case("B1_LLMOnly", b1_pred, b1_probs, [], b1_expl, b1_aud)
 
         # 2. B2: Standard RAG
@@ -340,7 +339,7 @@ def main() -> None:
         )
         b2_pred, b2_probs, b2_expl, b2_refs = _parse_llm_json_prediction(b2_raw, target_states)
         b2_aud = audit_explanation_faithfulness(
-            b2_expl, ctx, allowed_refs=[d.reference_id or d.doc_id for d in b2_evs], trace=None, cited_refs_explicit=b2_refs, evidence=b2_evs
+            b2_expl, ctx, allowed_refs=[d.reference_id or d.doc_id for d in b2_evs], trace=None, domain=plugin.name, cited_refs_explicit=b2_refs, evidence=b2_evs
         )
         _score_case("B2_StandardRAG", b2_pred, b2_probs, b2_evs, b2_expl, b2_aud)
 
@@ -384,7 +383,7 @@ def main() -> None:
             }
         )
         b4_aud = audit_explanation_faithfulness(
-            b4_expl, b4_ctx_nums, allowed_refs=[e.reference_id or e.doc_id for e in b4_evs], evidence=b4_evs
+            b4_expl, b4_ctx_nums, allowed_refs=[e.reference_id or e.doc_id for e in b4_evs], domain=plugin.name, evidence=b4_evs
         )
         _score_case("B4_StaticBayesianGraphRAG", b4_pred, b4_probs, b4_evs, b4_expl, b4_aud)
 
@@ -440,7 +439,7 @@ def main() -> None:
             }
         )
         b12_aud = audit_explanation_faithfulness(
-            b12_expl, b12_ctx_nums, allowed_refs=[e.reference_id or e.doc_id for e in b12_evs], evidence=b12_evs
+            b12_expl, b12_ctx_nums, allowed_refs=[e.reference_id or e.doc_id for e in b12_evs], domain=plugin.name, evidence=b12_evs
         )
         _score_case("B12_Root_GBDT_Temporal_RAG", b12_pred, b12_probs, b12_evs, b12_expl, b12_aud)
 

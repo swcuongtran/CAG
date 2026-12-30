@@ -126,7 +126,6 @@ def main() -> None:
         b4_probs = dbn.marginal_probs(b4_belief, target_node)
         b4_pred = max(b4_probs.items(), key=lambda kv: (kv[1], kv[0]))[0]
         b4_paths = reasoner.extract_top_k_paths(b4_belief, top_k=cfg.dbn.top_k)
-        b4_node_probs = {n: dbn.active_prob(b4_belief, n) for n in dbn.latent_nodes}
         b4_ea = reasoner.detect_explaining_away(None, ctx, s4, threshold=cfg.dbn.explaining_away_threshold)
         b4_ev = retriever.retrieve_for_paths(
             b4_paths,

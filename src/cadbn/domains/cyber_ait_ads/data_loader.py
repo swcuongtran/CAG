@@ -6,7 +6,7 @@ across all 8 independent enterprise cyber-range networks:
   - Validation Organization (1): wardbeck (strictly used for hyperparameter/model selection)
   - Held-Out Test Organizations (2): wheeler, wilson (completely unseen enterprise networks)
 
-Slices each network's timeline into 60-second longitudinal SOC triage windows grouped into contiguous
+Slices each network's timeline into 30-second longitudinal SOC triage windows grouped into contiguous
 incident/operations episodes (`entity_id`, `t`), preserving real multi-step kill-chain progression:
   Reconnaissance (scans/dirb/wpscan) -> Web Foothold (webshell/reverse_shell)
   -> Credential/Privilege Escalation (cracking/privilege_escalation) -> Exfiltration/Impact (service_stop/dnsteal)
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -74,22 +75,14 @@ def _fast_iso_to_epoch(ts_str: str) -> float:
     return datetime.fromisoformat(ts_str).timestamp()
 
 
-def _parse_single_scenario_windows(
-    scenario: str,
-    extracted_dir: Path,
-    labels_df: pd.DataFrame,
-    window_seconds: int = 30,
-    pre_post_pad_windows: int = 8,
-    benign_episodes_per_org: int = 5,
-    benign_episode_len: int = 30,
-) -> pd.DataFrame:
-    """Aggregate raw Wazuh + Suricata + AMiner JSONL alerts for one organization into 60s windows."""
+def _aggregate_alerts(
+    scenario: str, extracted_dir: Path, window_seconds: int
+) -> Tuple[Dict[int, Dict[str, float]], int, int]:
+    """Count Wazuh + Suricata + AMiner alerts per window; also return the first and last Wazuh window."""
     wazuh_path = extracted_dir / f"{scenario}_wazuh.json"
     aminer_path = extracted_dir / f"{scenario}_aminer.json"
     if not wazuh_path.exists() or not aminer_path.exists():
         raise FileNotFoundError(f"Missing AIT-ADS extracted files for scenario '{scenario}' in {extracted_dir}")
-
-    scen_labels = labels_df[labels_df["scenario"] == scenario].sort_values("start").to_dict("records")
 
     # Per-window raw counters keyed by integer window index w = int(epoch // window_seconds)
     win_stats: Dict[int, Dict[str, float]] = defaultdict(
@@ -210,8 +203,13 @@ def _parse_single_scenario_windows(
                     st["dns_exfil"] += 2.0
 
     assert min_w is not None and max_w is not None
+    return win_stats, min_w, max_w
 
-    # 3. Map ground-truth attack intervals to 30s window indices with overlap duration & persistence
+
+def _attack_windows(
+    scen_labels: List[Dict], window_seconds: int
+) -> Tuple[Dict[int, Dict[str, float]], List[Tuple[int, int]], Optional[Tuple[int, int]]]:
+    """Map ground-truth attack intervals to window indices with overlap duration & persistence."""
     win_attack_durs: Dict[int, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
     attack_win_ranges: List[Tuple[int, int]] = []
     webshell_span: Optional[Tuple[int, int]] = None
@@ -230,6 +228,97 @@ def _parse_single_scenario_windows(
             ov = max(0.0, min(e_sec, (w + 1) * window_seconds) - max(s_sec, w * window_seconds))
             # Acute short-burst stages (service_stop ~2s, webshell, reverse_shell) get positive presence weight
             win_attack_durs[w][att_name] += max(ov, 2.0)
+    return win_attack_durs, attack_win_ranges, webshell_span
+
+
+def _scenario_labels(labels_df: pd.DataFrame, scenario: str) -> List[Dict]:
+    return labels_df[labels_df["scenario"] == scenario].sort_values("start").to_dict("records")
+
+
+def _window_row(
+    scenario: str,
+    entity_id: str,
+    t: int,
+    w: int,
+    window_seconds: int,
+    win_stats: Dict[int, Dict[str, float]],
+    win_attack_durs: Dict[int, Dict[str, float]],
+    webshell_span: Optional[Tuple[int, int]],
+) -> Dict:
+    """One window: context flags, telemetry channels and labels."""
+    st = win_stats.get(w, {})
+    hour_utc = int(((w * window_seconds) // 3600) % 24)
+    time_regime = "Business_Hours" if 7 <= hour_utc <= 18 else "Off_Hours"
+
+    cron_flag = "True" if float(st.get("cron_maint", 0.0)) >= 1.0 else "False"
+    mail_flag = "True" if float(st.get("mail_dovecot", 0.0)) >= 3.0 else "False"
+
+    att_durs = win_attack_durs.get(w, {})
+    active_attacks = sorted(att_durs.keys())
+    active_roots_set = {ATTACK_TO_ROOT[a] for a in active_attacks if a in ATTACK_TO_ROOT}
+    # Persistent web-shell foothold remains active on the compromised web host until reverse_shell/privesc completes
+    if webshell_span is not None and webshell_span[0] <= w <= webshell_span[1] and active_roots_set:
+        active_roots_set.add("Web_Foothold_TA0001")
+    active_roots = sorted(active_roots_set)
+
+    if not att_durs:
+        dom_root = "Benign"
+        stage = "Benign"
+    elif "webshell" in att_durs or "reverse_shell" in att_durs:
+        # Acute web-shell upload & reverse-shell execution windows represent Foothold_Exploit transitions
+        dom_root = "Web_Foothold_TA0001"
+        stage = "Foothold_Exploit"
+    else:
+        # Dominant stage by overlap duration within the 30s window (tie-broken by stage severity)
+        best_att = max(
+            att_durs.items(),
+            key=lambda kv: (kv[1], STAGE_SEVERITY_RANK[ROOT_TO_STAGE[ATTACK_TO_ROOT[kv[0]]]]),
+        )[0]
+        dom_root = ATTACK_TO_ROOT[best_att]
+        stage = ROOT_TO_STAGE[dom_root]
+
+    return {
+        "scenario": scenario,
+        "entity_id": entity_id,
+        "t": t,
+        "epoch_min": w,
+        "Time_Regime": time_regime,
+        "Scheduled_Maintenance_Cron": cron_flag,
+        "Routine_Mail_Load": mail_flag,
+        "Web_Scan_Burst_raw": float(st.get("web_scan", 0.0)),
+        "Net_Service_Probe_raw": float(st.get("net_probe", 0.0)),
+        "HTTP_Entropy_Anomaly_raw": float(st.get("http_entropy", 0.0)),
+        "Suricata_Proto_Alert_raw": float(st.get("suricata_proto", 0.0)),
+        "Host_Auth_Priv_Anomaly_raw": float(st.get("host_auth_priv", 0.0)),
+        "Host_CPU_Audit_Anomaly_raw": float(st.get("host_cpu_audit", 0.0)),
+        "DNS_Exfil_Burst_raw": float(st.get("dns_exfil", 0.0)),
+        "Recon_Discovery_TA0043": "True" if "Recon_Discovery_TA0043" in active_roots else "False",
+        "Web_Foothold_TA0001": "True" if "Web_Foothold_TA0001" in active_roots else "False",
+        "Cred_PrivEsc_TA0006_0004": "True" if "Cred_PrivEsc_TA0006_0004" in active_roots else "False",
+        "Exfil_Impact_TA0010_0040": "True" if "Exfil_Impact_TA0010_0040" in active_roots else "False",
+        "KillChain_Stage": stage,
+        "gt_root": dom_root,
+        "gt_all_roots": "|".join(active_roots),
+        "gt_attacks": "|".join(active_attacks) if active_attacks else "benign",
+    }
+
+
+def _parse_single_scenario_windows(
+    scenario: str,
+    extracted_dir: Path,
+    labels_df: pd.DataFrame,
+    window_seconds: int = 30,
+    pre_post_pad_windows: int = 8,
+    benign_episodes_per_org: int = 5,
+    benign_episode_len: int = 30,
+) -> pd.DataFrame:
+    """Episodes cut around the attacks plus five benign episodes per organization.
+
+    The cut leaks the label: every benign episode has `benign_episode_len` windows and attack episodes are
+    longer. Use `parse_scenario_stream` for results that must not depend on the window position.
+    """
+    win_stats, min_w, max_w = _aggregate_alerts(scenario, extracted_dir, window_seconds)
+    win_attack_durs, attack_win_ranges, webshell_span = _attack_windows(_scenario_labels(labels_df, scenario), window_seconds)
 
     # Merge contiguous/nearby attack stages (within 15 minutes) into coherent multi-stage kill-chain episodes
     gap_merge = max(15, int(900 // window_seconds))
@@ -275,69 +364,29 @@ def _parse_single_scenario_windows(
         ("benign", idx, s, e) for idx, (s, e) in enumerate(chosen_benign)
     ]
 
-    rows: List[Dict] = []
-    for ep_kind, ep_idx, w_s, w_e in all_episodes:
-        eid = f"{scenario}_{ep_kind}_{ep_idx}"
-        for local_t, w in enumerate(range(w_s, w_e + 1)):
-            st = win_stats.get(w, {})
-            hour_utc = int(((w * window_seconds) // 3600) % 24)
-            time_regime = "Business_Hours" if 7 <= hour_utc <= 18 else "Off_Hours"
-
-            cron_flag = "True" if float(st.get("cron_maint", 0.0)) >= 1.0 else "False"
-            mail_flag = "True" if float(st.get("mail_dovecot", 0.0)) >= 3.0 else "False"
-
-            att_durs = win_attack_durs.get(w, {})
-            active_attacks = sorted(att_durs.keys())
-            active_roots_set = {ATTACK_TO_ROOT[a] for a in active_attacks if a in ATTACK_TO_ROOT}
-            # Persistent web-shell foothold remains active on the compromised web host until reverse_shell/privesc completes
-            if webshell_span is not None and webshell_span[0] <= w <= webshell_span[1] and active_roots_set:
-                active_roots_set.add("Web_Foothold_TA0001")
-            active_roots = sorted(active_roots_set)
-
-            if not att_durs:
-                dom_root = "Benign"
-                stage = "Benign"
-            elif "webshell" in att_durs or "reverse_shell" in att_durs:
-                # Acute web-shell upload & reverse-shell execution windows represent Foothold_Exploit transitions
-                dom_root = "Web_Foothold_TA0001"
-                stage = "Foothold_Exploit"
-            else:
-                # Dominant stage by overlap duration within the 30s window (tie-broken by stage severity)
-                best_att = max(
-                    att_durs.items(),
-                    key=lambda kv: (kv[1], STAGE_SEVERITY_RANK[ROOT_TO_STAGE[ATTACK_TO_ROOT[kv[0]]]]),
-                )[0]
-                dom_root = ATTACK_TO_ROOT[best_att]
-                stage = ROOT_TO_STAGE[dom_root]
-
-            rows.append(
-                {
-                    "scenario": scenario,
-                    "entity_id": eid,
-                    "t": local_t,
-                    "epoch_min": w,
-                    "Time_Regime": time_regime,
-                    "Scheduled_Maintenance_Cron": cron_flag,
-                    "Routine_Mail_Load": mail_flag,
-                    "Web_Scan_Burst_raw": float(st.get("web_scan", 0.0)),
-                    "Net_Service_Probe_raw": float(st.get("net_probe", 0.0)),
-                    "HTTP_Entropy_Anomaly_raw": float(st.get("http_entropy", 0.0)),
-                    "Suricata_Proto_Alert_raw": float(st.get("suricata_proto", 0.0)),
-                    "Host_Auth_Priv_Anomaly_raw": float(st.get("host_auth_priv", 0.0)),
-                    "Host_CPU_Audit_Anomaly_raw": float(st.get("host_cpu_audit", 0.0)),
-                    "DNS_Exfil_Burst_raw": float(st.get("dns_exfil", 0.0)),
-                    "Recon_Discovery_TA0043": "True" if "Recon_Discovery_TA0043" in active_roots else "False",
-                    "Web_Foothold_TA0001": "True" if "Web_Foothold_TA0001" in active_roots else "False",
-                    "Cred_PrivEsc_TA0006_0004": "True" if "Cred_PrivEsc_TA0006_0004" in active_roots else "False",
-                    "Exfil_Impact_TA0010_0040": "True" if "Exfil_Impact_TA0010_0040" in active_roots else "False",
-                    "KillChain_Stage": stage,
-                    "gt_root": dom_root,
-                    "gt_all_roots": "|".join(active_roots),
-                    "gt_attacks": "|".join(active_attacks) if active_attacks else "benign",
-                }
-            )
-
+    rows = [
+        _window_row(
+            scenario, f"{scenario}_{ep_kind}_{ep_idx}", local_t, w, window_seconds, win_stats, win_attack_durs, webshell_span
+        )
+        for ep_kind, ep_idx, w_s, w_e in all_episodes
+        for local_t, w in enumerate(range(w_s, w_e + 1))
+    ]
     return pd.DataFrame(rows)
+
+
+def parse_scenario_stream(
+    scenario: str, extracted_dir: Path, labels_df: pd.DataFrame, window_seconds: int = 30
+) -> pd.DataFrame:
+    """Every window of one organization from its first to its last alert, as one sequence."""
+    win_stats, min_w, max_w = _aggregate_alerts(scenario, extracted_dir, window_seconds)
+    win_attack_durs, _, webshell_span = _attack_windows(_scenario_labels(labels_df, scenario), window_seconds)
+    first, last = min([min_w, *win_stats, *win_attack_durs]), max([max_w, *win_stats, *win_attack_durs])
+    return pd.DataFrame(
+        [
+            _window_row(scenario, scenario, w - first, w, window_seconds, win_stats, win_attack_durs, webshell_span)
+            for w in range(first, last + 1)
+        ]
+    )
 
 
 def load_ait_ads_all_windows(
@@ -345,7 +394,7 @@ def load_ait_ads_all_windows(
     window_seconds: int = 30,
     use_cache: bool = True,
 ) -> pd.DataFrame:
-    """Load or build cached 60s window DataFrame across all 8 AIT-ADS enterprise organizations."""
+    """Load or build the cached 30s window DataFrame across all 8 AIT-ADS enterprise organizations."""
     root = Path(ait_dir)
     cache_pq = root / f"ait_ads_windows_v2_{window_seconds}s.parquet"
     if use_cache and cache_pq.exists():
@@ -386,3 +435,64 @@ def load_ait_ads_splits(
     va = full_df[full_df["scenario"].isin(val_scenarios)].reset_index(drop=True)
     te = full_df[full_df["scenario"].isin(test_scenarios)].reset_index(drop=True)
     return tr, va, te
+
+
+def load_ait_ads_stream(
+    ait_dir: str | Path = "data/cyber/ait_ads", window_seconds: int = 30, use_cache: bool = True
+) -> pd.DataFrame:
+    """Continuous timelines of all 8 organizations, one entity per organization."""
+    root = Path(ait_dir)
+    cache_pq = root / f"ait_ads_stream_v1_{window_seconds}s.parquet"
+    if use_cache and cache_pq.exists():
+        return pd.read_parquet(cache_pq)
+    labels_csv, extracted = root / "labels.csv", root / "extracted"
+    if not labels_csv.exists() or not extracted.exists():
+        raise FileNotFoundError(f"AIT-ADS not found at {root}. Run `python scripts/download_cyber_data.py` first.")
+    labels_df = pd.read_csv(labels_csv)
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        parts = list(
+            pool.map(
+                parse_scenario_stream,
+                ALL_SCENARIOS,
+                [extracted] * len(ALL_SCENARIOS),
+                [labels_df] * len(ALL_SCENARIOS),
+                [window_seconds] * len(ALL_SCENARIOS),
+            )
+        )
+    full_df = pd.concat(parts, ignore_index=True)
+    if use_cache:
+        full_df.to_parquet(cache_pq, index=False)
+    return full_df
+
+
+def load_ait_ads_stream_splits(
+    train_scenarios: Sequence[str] = DEFAULT_TRAIN_SCENARIOS,
+    val_scenarios: Sequence[str] = DEFAULT_VAL_SCENARIOS,
+    test_scenarios: Sequence[str] = DEFAULT_TEST_SCENARIOS,
+    ait_dir: str | Path = "data/cyber/ait_ads",
+) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Organization-disjoint continuous timelines with a `scored` flag.
+
+    The exfiltration case runs from the start of the recording until `service_stop`, and the `dnsteal` label
+    covers the hour after it ended (Landauer et al., arXiv 2308.12627, Sect. 3). Those windows show neither an
+    attack in progress nor normal operation, so `scored` is False there: do not train on them or score them.
+    """
+    groups = [set(train_scenarios), set(val_scenarios), set(test_scenarios)]
+    if groups[0] & groups[1] or groups[0] & groups[2] or groups[1] & groups[2]:
+        raise ValueError("An organization may be in only one of train, validation and test.")
+    df = load_ait_ads_stream(ait_dir)
+    df["scored"] = ~df["gt_attacks"].str.contains("dnsteal|service_stop")
+    return tuple(df[df["scenario"].isin(g)].reset_index(drop=True) for g in groups)  # type: ignore[return-value]
+
+
+def stream_training_chunks(df: pd.DataFrame, length: int = 240) -> pd.DataFrame:
+    """Cut the scored windows into sequences of at most `length` windows, without looking at the labels."""
+    d = df[df["scored"]].sort_values(["entity_id", "t"]).reset_index(drop=True)
+    new_run = (d["entity_id"] != d["entity_id"].shift()) | (d["t"] != d["t"].shift() + 1)
+    run = new_run.cumsum()
+    pos = d.groupby(run).cumcount()
+    part = pos // length
+    d["stream_t"] = d["t"]
+    d["entity_id"] = d["entity_id"] + "_r" + run.map("{:03d}".format) + "_c" + part.map("{:04d}".format)
+    d["t"] = pos % length
+    return d

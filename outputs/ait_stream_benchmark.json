@@ -1,0 +1,936 @@
+{
+  "windows": 115047,
+  "scored_windows": 113967,
+  "attack_windows": 953,
+  "data": {
+    "windows_by_stage": {
+      "Benign": 113014,
+      "Probe_Recon": 406,
+      "Foothold_Exploit": 42,
+      "Escalation_Priv": 505
+    },
+    "silent_by_stage": {
+      "Benign": 0.6843,
+      "Probe_Recon": 0.4064,
+      "Foothold_Exploit": 0.1905,
+      "Escalation_Priv": 0.6436
+    },
+    "silent_unscored": 0.7972,
+    "steps_active_by_stage": {
+      "Probe_Recon": {
+        "Recon_Discovery_TA0043": 1.0,
+        "Web_Foothold_TA0001": 0.0,
+        "Cred_PrivEsc_TA0006_0004": 0.0
+      },
+      "Foothold_Exploit": {
+        "Recon_Discovery_TA0043": 0.1905,
+        "Web_Foothold_TA0001": 1.0,
+        "Cred_PrivEsc_TA0006_0004": 0.5238
+      },
+      "Escalation_Priv": {
+        "Recon_Discovery_TA0043": 0.0,
+        "Web_Foothold_TA0001": 1.0,
+        "Cred_PrivEsc_TA0006_0004": 1.0
+      }
+    },
+    "russellmitchell_network_scan_share": 0.5692,
+    "russellmitchell_network_scan_silent": 1.0
+  },
+  "false_alarm_budget_windows_per_day": 10,
+  "chosen_predictor": {
+    "fox": "GBDT_Temporal",
+    "harrison": "GRU",
+    "russellmitchell": "GBDT_Temporal",
+    "santos": "Logistic_Temporal",
+    "shaw": "Logistic_Temporal",
+    "wardbeck": "GRU",
+    "wheeler": "GBDT_Temporal",
+    "wilson": "GRU"
+  },
+  "prediction": {
+    "methods": {
+      "Floor_ClassPrior": {
+        "mean_attack_ap": 0.0087,
+        "mean_attack_auroc": 0.5,
+        "pooled_attack_ap": 0.0067,
+        "stage_ap": {
+          "Probe_Recon": 0.0038,
+          "Foothold_Exploit": 0.0004,
+          "Escalation_Priv": 0.0046
+        },
+        "macro_f1_argmax": 0.249,
+        "macro_f1_at_budget": 0.249,
+        "ece": 0.0002,
+        "window_recall": 0.0,
+        "false_windows_per_day": 0.0,
+        "false_alarms_per_day": 0.0,
+        "incidents_detected": 0.0,
+        "incidents": 9.0,
+        "median_delay_minutes": null,
+        "attack_ap_by_org": {
+          "fox": 0.0106,
+          "harrison": 0.0131,
+          "russellmitchell": 0.0172,
+          "santos": 0.0077,
+          "shaw": 0.0052,
+          "wardbeck": 0.0064,
+          "wheeler": 0.0034,
+          "wilson": 0.0061
+        }
+      },
+      "Floor_Clock": {
+        "mean_attack_ap": 0.1327,
+        "mean_attack_auroc": 0.8155,
+        "pooled_attack_ap": 0.0261,
+        "stage_ap": {
+          "Probe_Recon": 0.0738,
+          "Foothold_Exploit": 0.0032,
+          "Escalation_Priv": 0.0319
+        },
+        "macro_f1_argmax": 0.249,
+        "macro_f1_at_budget": 0.2484,
+        "ece": 0.0057,
+        "window_recall": 0.0,
+        "false_windows_per_day": 10.3773,
+        "false_alarms_per_day": 0.1466,
+        "incidents_detected": 0.0,
+        "incidents": 9.0,
+        "median_delay_minutes": null,
+        "attack_ap_by_org": {
+          "fox": 0.0582,
+          "harrison": 0.1077,
+          "russellmitchell": 0.023,
+          "santos": 0.0752,
+          "shaw": 0.0142,
+          "wardbeck": 0.0545,
+          "wheeler": 0.6304,
+          "wilson": 0.0984
+        }
+      },
+      "GBDT_1Step": {
+        "mean_attack_ap": 0.2736,
+        "mean_attack_auroc": 0.738,
+        "pooled_attack_ap": 0.2359,
+        "stage_ap": {
+          "Probe_Recon": 0.4666,
+          "Foothold_Exploit": 0.2334,
+          "Escalation_Priv": 0.0532
+        },
+        "macro_f1_argmax": 0.4255,
+        "macro_f1_at_budget": 0.4238,
+        "ece": 0.0004,
+        "window_recall": 0.2802,
+        "false_windows_per_day": 9.2568,
+        "false_alarms_per_day": 7.6032,
+        "incidents_detected": 9.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 4.0,
+        "attack_ap_by_org": {
+          "fox": 0.3411,
+          "harrison": 0.357,
+          "russellmitchell": 0.0247,
+          "santos": 0.0595,
+          "shaw": 0.0757,
+          "wardbeck": 0.0424,
+          "wheeler": 0.8219,
+          "wilson": 0.4663
+        }
+      },
+      "GBDT_Temporal": {
+        "mean_attack_ap": 0.7579,
+        "mean_attack_auroc": 0.9112,
+        "pooled_attack_ap": 0.5647,
+        "stage_ap": {
+          "Probe_Recon": 0.4574,
+          "Foothold_Exploit": 0.3704,
+          "Escalation_Priv": 0.8379
+        },
+        "macro_f1_argmax": 0.5486,
+        "macro_f1_at_budget": 0.4895,
+        "ece": 0.0035,
+        "window_recall": 0.7012,
+        "false_windows_per_day": 36.2075,
+        "false_alarms_per_day": 1.0571,
+        "incidents_detected": 7.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 7.0,
+        "attack_ap_by_org": {
+          "fox": 0.7769,
+          "harrison": 0.9233,
+          "russellmitchell": 0.4396,
+          "santos": 0.8456,
+          "shaw": 0.9553,
+          "wardbeck": 0.9605,
+          "wheeler": 0.2075,
+          "wilson": 0.9545
+        }
+      },
+      "RandomForest_Temporal": {
+        "mean_attack_ap": 0.7441,
+        "mean_attack_auroc": 0.8969,
+        "pooled_attack_ap": 0.5822,
+        "stage_ap": {
+          "Probe_Recon": 0.476,
+          "Foothold_Exploit": 0.4316,
+          "Escalation_Priv": 0.8623
+        },
+        "macro_f1_argmax": 0.5569,
+        "macro_f1_at_budget": 0.5392,
+        "ece": 0.0014,
+        "window_recall": 0.802,
+        "false_windows_per_day": 20.6739,
+        "false_alarms_per_day": 1.2236,
+        "incidents_detected": 8.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 5.25,
+        "attack_ap_by_org": {
+          "fox": 0.7679,
+          "harrison": 0.8826,
+          "russellmitchell": 0.4405,
+          "santos": 0.8536,
+          "shaw": 0.9622,
+          "wardbeck": 0.7775,
+          "wheeler": 0.3098,
+          "wilson": 0.9583
+        }
+      },
+      "Logistic_Temporal": {
+        "mean_attack_ap": 0.8171,
+        "mean_attack_auroc": 0.8911,
+        "pooled_attack_ap": 0.6378,
+        "stage_ap": {
+          "Probe_Recon": 0.454,
+          "Foothold_Exploit": 0.5,
+          "Escalation_Priv": 0.7879
+        },
+        "macro_f1_argmax": 0.6579,
+        "macro_f1_at_budget": 0.5929,
+        "ece": 0.0017,
+        "window_recall": 0.7987,
+        "false_windows_per_day": 22.6591,
+        "false_alarms_per_day": 2.5352,
+        "incidents_detected": 9.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 4.0,
+        "attack_ap_by_org": {
+          "fox": 0.7622,
+          "harrison": 0.8459,
+          "russellmitchell": 0.4404,
+          "santos": 0.8544,
+          "shaw": 0.9326,
+          "wardbeck": 0.9648,
+          "wheeler": 0.7743,
+          "wilson": 0.9618
+        }
+      },
+      "HMM_GBDT": {
+        "mean_attack_ap": 0.4229,
+        "mean_attack_auroc": 0.84,
+        "pooled_attack_ap": 0.2751,
+        "stage_ap": {
+          "Probe_Recon": 0.3195,
+          "Foothold_Exploit": 0.2613,
+          "Escalation_Priv": 0.1556
+        },
+        "macro_f1_argmax": 0.3317,
+        "macro_f1_at_budget": 0.3719,
+        "ece": 0.153,
+        "window_recall": 0.4118,
+        "false_windows_per_day": 128.4903,
+        "false_alarms_per_day": 3.1424,
+        "incidents_detected": 7.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 3.5,
+        "attack_ap_by_org": {
+          "fox": 0.5956,
+          "harrison": 0.4339,
+          "russellmitchell": 0.0156,
+          "santos": 0.3083,
+          "shaw": 0.4641,
+          "wardbeck": 0.0899,
+          "wheeler": 0.6428,
+          "wilson": 0.8328
+        }
+      },
+      "GBDT_Temporal_NoL2": {
+        "mean_attack_ap": 0.4673,
+        "mean_attack_auroc": 0.7968,
+        "pooled_attack_ap": 0.3151,
+        "stage_ap": {
+          "Probe_Recon": 0.2301,
+          "Foothold_Exploit": 0.0808,
+          "Escalation_Priv": 0.5502
+        },
+        "macro_f1_argmax": 0.496,
+        "macro_f1_at_budget": 0.4256,
+        "ece": 0.0063,
+        "window_recall": 0.364,
+        "false_windows_per_day": 9.7799,
+        "false_alarms_per_day": 1.3742,
+        "incidents_detected": 6.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 4.25,
+        "attack_ap_by_org": {
+          "fox": 0.5606,
+          "harrison": 0.6434,
+          "russellmitchell": 0.4408,
+          "santos": 0.8256,
+          "shaw": 0.0095,
+          "wardbeck": 0.2675,
+          "wheeler": 0.407,
+          "wilson": 0.5842
+        }
+      },
+      "Generative_2T_DBN": {
+        "mean_attack_ap": 0.3684,
+        "mean_attack_auroc": 0.8352,
+        "pooled_attack_ap": 0.2411,
+        "stage_ap": {
+          "Probe_Recon": 0.3984,
+          "Foothold_Exploit": 0.1449,
+          "Escalation_Priv": 0.164
+        },
+        "macro_f1_argmax": 0.3858,
+        "macro_f1_at_budget": 0.3965,
+        "ece": 0.0047,
+        "window_recall": 0.3188,
+        "false_windows_per_day": 37.9402,
+        "false_alarms_per_day": 0.76,
+        "incidents_detected": 6.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 12.75,
+        "attack_ap_by_org": {
+          "fox": 0.4298,
+          "harrison": 0.7376,
+          "russellmitchell": 0.2642,
+          "santos": 0.032,
+          "shaw": 0.0199,
+          "wardbeck": 0.0406,
+          "wheeler": 0.7082,
+          "wilson": 0.715
+        }
+      },
+      "B4_StaticBayesian": {
+        "mean_attack_ap": 0.2657,
+        "mean_attack_auroc": 0.7362,
+        "pooled_attack_ap": 0.229,
+        "stage_ap": {
+          "Probe_Recon": 0.4751,
+          "Foothold_Exploit": 0.0842,
+          "Escalation_Priv": 0.0114
+        },
+        "macro_f1_argmax": 0.4069,
+        "macro_f1_at_budget": 0.4259,
+        "ece": 0.0015,
+        "window_recall": 0.2664,
+        "false_windows_per_day": 9.9529,
+        "false_alarms_per_day": 7.3342,
+        "incidents_detected": 9.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 4.0,
+        "attack_ap_by_org": {
+          "fox": 0.3094,
+          "harrison": 0.3585,
+          "russellmitchell": 0.0354,
+          "santos": 0.0623,
+          "shaw": 0.0605,
+          "wardbeck": 0.0522,
+          "wheeler": 0.7934,
+          "wilson": 0.4536
+        }
+      },
+      "B5_CAGFuzzy": {
+        "mean_attack_ap": 0.2102,
+        "mean_attack_auroc": 0.7564,
+        "pooled_attack_ap": 0.155,
+        "stage_ap": {
+          "Probe_Recon": 0.4588,
+          "Foothold_Exploit": 0.0345,
+          "Escalation_Priv": 0.0782
+        },
+        "macro_f1_argmax": 0.4061,
+        "macro_f1_at_budget": 0.4037,
+        "ece": 0.0664,
+        "window_recall": 0.2904,
+        "false_windows_per_day": 75.2796,
+        "false_alarms_per_day": 13.025,
+        "incidents_detected": 9.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 2.5,
+        "attack_ap_by_org": {
+          "fox": 0.3245,
+          "harrison": 0.3669,
+          "russellmitchell": 0.0261,
+          "santos": 0.011,
+          "shaw": 0.0267,
+          "wardbeck": 0.023,
+          "wheeler": 0.5589,
+          "wilson": 0.3448
+        }
+      },
+      "GRU": {
+        "mean_attack_ap": 0.5971,
+        "mean_attack_auroc": 0.7894,
+        "pooled_attack_ap": 0.3804,
+        "stage_ap": {
+          "Probe_Recon": 0.4654,
+          "Foothold_Exploit": 0.341,
+          "Escalation_Priv": 0.5766
+        },
+        "macro_f1_argmax": 0.5357,
+        "macro_f1_at_budget": 0.4779,
+        "ece": 0.0058,
+        "window_recall": 0.6292,
+        "false_windows_per_day": 34.195,
+        "false_alarms_per_day": 4.7503,
+        "incidents_detected": 9.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 4.0,
+        "attack_ap_by_org": {
+          "fox": 0.7437,
+          "harrison": 0.782,
+          "russellmitchell": 0.3262,
+          "santos": 0.6763,
+          "shaw": 0.1327,
+          "wardbeck": 0.9784,
+          "wheeler": 0.4055,
+          "wilson": 0.7317
+        },
+        "mean_attack_ap_by_seed": [
+          0.561,
+          0.6875,
+          0.5426
+        ]
+      },
+      "MC_CD_DBN": {
+        "mean_attack_ap": 0.7359,
+        "mean_attack_auroc": 0.907,
+        "pooled_attack_ap": 0.6239,
+        "stage_ap": {
+          "Probe_Recon": 0.2629,
+          "Foothold_Exploit": 0.2643,
+          "Escalation_Priv": 0.5377
+        },
+        "macro_f1_argmax": 0.3368,
+        "macro_f1_at_budget": 0.3112,
+        "ece": 0.003,
+        "window_recall": 0.7216,
+        "false_windows_per_day": 19.3469,
+        "false_alarms_per_day": 1.3827,
+        "incidents_detected": 8.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 5.25,
+        "attack_ap_by_org": {
+          "fox": 0.7699,
+          "harrison": 0.8748,
+          "russellmitchell": 0.4178,
+          "santos": 0.853,
+          "shaw": 0.8827,
+          "wardbeck": 0.9784,
+          "wheeler": 0.3357,
+          "wilson": 0.7749
+        },
+        "mean_attack_ap_by_seed": [
+          0.7365,
+          0.7374,
+          0.7338
+        ]
+      },
+      "Selected_Predictor": {
+        "mean_attack_ap": 0.7007,
+        "mean_attack_auroc": 0.8862,
+        "pooled_attack_ap": 0.5504,
+        "stage_ap": {
+          "Probe_Recon": 0.4243,
+          "Foothold_Exploit": 0.3489,
+          "Escalation_Priv": 0.7661
+        },
+        "macro_f1_argmax": 0.6519,
+        "macro_f1_at_budget": 0.5615,
+        "ece": 0.0024,
+        "window_recall": 0.7673,
+        "false_windows_per_day": 18.7301,
+        "false_alarms_per_day": 2.6075,
+        "incidents_detected": 8.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 5.25,
+        "attack_ap_by_org": {
+          "fox": 0.7769,
+          "harrison": 0.797,
+          "russellmitchell": 0.4396,
+          "santos": 0.8544,
+          "shaw": 0.9326,
+          "wardbeck": 0.9783,
+          "wheeler": 0.2075,
+          "wilson": 0.6191
+        }
+      },
+      "Mean_Predictor_and_DBN": {
+        "mean_attack_ap": 0.7433,
+        "mean_attack_auroc": 0.9019,
+        "pooled_attack_ap": 0.6452,
+        "stage_ap": {
+          "Probe_Recon": 0.4446,
+          "Foothold_Exploit": 0.3654,
+          "Escalation_Priv": 0.7655
+        },
+        "macro_f1_argmax": 0.6079,
+        "macro_f1_at_budget": 0.5711,
+        "ece": 0.0018,
+        "window_recall": 0.8003,
+        "false_windows_per_day": 13.7125,
+        "false_alarms_per_day": 1.2387,
+        "incidents_detected": 8.0,
+        "incidents": 9.0,
+        "median_delay_minutes": 5.25,
+        "attack_ap_by_org": {
+          "fox": 0.7718,
+          "harrison": 0.8827,
+          "russellmitchell": 0.4405,
+          "santos": 0.8549,
+          "shaw": 0.9587,
+          "wardbeck": 0.9783,
+          "wheeler": 0.3144,
+          "wilson": 0.7452
+        },
+        "mean_attack_ap_by_seed": [
+          0.7437,
+          0.7437,
+          0.7425
+        ]
+      }
+    },
+    "ap_minus_predictor": {
+      "Floor_ClassPrior": {
+        "diff": -0.692,
+        "ci95": [
+          -0.8523,
+          -0.5137
+        ],
+        "wins": 0
+      },
+      "Floor_Clock": {
+        "diff": -0.568,
+        "ci95": [
+          -0.8005,
+          -0.2594
+        ],
+        "wins": 1
+      },
+      "GBDT_1Step": {
+        "diff": -0.4271,
+        "ci95": [
+          -0.713,
+          -0.0894
+        ],
+        "wins": 1
+      },
+      "GBDT_Temporal": {
+        "diff": 0.0572,
+        "ci95": [
+          -0.0044,
+          0.1428
+        ],
+        "wins": 3
+      },
+      "RandomForest_Temporal": {
+        "diff": 0.0434,
+        "ci95": [
+          -0.0515,
+          0.1408
+        ],
+        "wins": 5
+      },
+      "Logistic_Temporal": {
+        "diff": 0.1164,
+        "ci95": [
+          -0.0015,
+          0.2684
+        ],
+        "wins": 4
+      },
+      "HMM_GBDT": {
+        "diff": -0.2778,
+        "ci95": [
+          -0.5414,
+          0.0034
+        ],
+        "wins": 2
+      },
+      "GBDT_Temporal_NoL2": {
+        "diff": -0.2334,
+        "ci95": [
+          -0.5038,
+          -0.0106
+        ],
+        "wins": 2
+      },
+      "Generative_2T_DBN": {
+        "diff": -0.3323,
+        "ci95": [
+          -0.6606,
+          0.0041
+        ],
+        "wins": 2
+      },
+      "B4_StaticBayesian": {
+        "diff": -0.435,
+        "ci95": [
+          -0.7167,
+          -0.1035
+        ],
+        "wins": 1
+      },
+      "B5_CAGFuzzy": {
+        "diff": -0.4905,
+        "ci95": [
+          -0.7439,
+          -0.2001
+        ],
+        "wins": 1
+      },
+      "GRU": {
+        "diff": -0.1036,
+        "ci95": [
+          -0.3285,
+          0.0591
+        ],
+        "wins": 3
+      },
+      "MC_CD_DBN": {
+        "diff": 0.0352,
+        "ci95": [
+          -0.0119,
+          0.085
+        ],
+        "wins": 4
+      },
+      "Mean_Predictor_and_DBN": {
+        "diff": 0.0426,
+        "ci95": [
+          0.01,
+          0.0795
+        ],
+        "wins": 6
+      }
+    },
+    "ap_minus_dbn": {
+      "Floor_ClassPrior": {
+        "diff": -0.7272,
+        "ci95": [
+          -0.8636,
+          -0.5724
+        ],
+        "wins": 0
+      },
+      "Floor_Clock": {
+        "diff": -0.6032,
+        "ci95": [
+          -0.809,
+          -0.3251
+        ],
+        "wins": 1
+      },
+      "GBDT_1Step": {
+        "diff": -0.4623,
+        "ci95": [
+          -0.7185,
+          -0.1616
+        ],
+        "wins": 1
+      },
+      "GBDT_Temporal": {
+        "diff": 0.022,
+        "ci95": [
+          -0.0351,
+          0.0798
+        ],
+        "wins": 5
+      },
+      "RandomForest_Temporal": {
+        "diff": 0.0082,
+        "ci95": [
+          -0.0649,
+          0.0745
+        ],
+        "wins": 5
+      },
+      "Logistic_Temporal": {
+        "diff": 0.0812,
+        "ci95": [
+          -0.0031,
+          0.1909
+        ],
+        "wins": 5
+      },
+      "HMM_GBDT": {
+        "diff": -0.313,
+        "ci95": [
+          -0.5481,
+          -0.0734
+        ],
+        "wins": 2
+      },
+      "GBDT_Temporal_NoL2": {
+        "diff": -0.2686,
+        "ci95": [
+          -0.5127,
+          -0.0663
+        ],
+        "wins": 2
+      },
+      "Generative_2T_DBN": {
+        "diff": -0.3675,
+        "ci95": [
+          -0.6655,
+          -0.0719
+        ],
+        "wins": 1
+      },
+      "B4_StaticBayesian": {
+        "diff": -0.4702,
+        "ci95": [
+          -0.719,
+          -0.175
+        ],
+        "wins": 1
+      },
+      "B5_CAGFuzzy": {
+        "diff": -0.5257,
+        "ci95": [
+          -0.7513,
+          -0.2726
+        ],
+        "wins": 1
+      },
+      "GRU": {
+        "diff": -0.1388,
+        "ci95": [
+          -0.3293,
+          -0.016
+        ],
+        "wins": 1
+      },
+      "Selected_Predictor": {
+        "diff": -0.0352,
+        "ci95": [
+          -0.085,
+          0.0119
+        ],
+        "wins": 4
+      },
+      "Mean_Predictor_and_DBN": {
+        "diff": 0.0074,
+        "ci95": [
+          -0.011,
+          0.0302
+        ],
+        "wins": 5
+      }
+    }
+  },
+  "episode_data": {
+    "Floor_WindowPosition": {
+      "mean_attack_ap": 0.927,
+      "mean_attack_auroc": 0.9101
+    },
+    "Logistic_Temporal": {
+      "mean_attack_ap": 0.8077,
+      "mean_attack_auroc": 0.7673
+    },
+    "GBDT_Temporal": {
+      "mean_attack_ap": 0.9534,
+      "mean_attack_auroc": 0.934
+    },
+    "RandomForest_Temporal": {
+      "mean_attack_ap": 0.9428,
+      "mean_attack_auroc": 0.9237
+    },
+    "Proposed_MC_CD_DBN": {
+      "mean_attack_ap": 0.8755,
+      "mean_attack_auroc": 0.8698
+    },
+    "GRU": {
+      "mean_attack_ap": 0.9198,
+      "mean_attack_auroc": 0.8928
+    },
+    "attack_share": 0.58,
+    "attack_share_after_window_30": 0.9291
+  },
+  "evidence": {
+    "n_attack": 953,
+    "n_benign": 1000,
+    "variants": {
+      "Context_only_RAG": {
+        "attack_step_at_1": 0.1847,
+        "attack_all_steps_at_3": 0.49,
+        "technique_hit_at_10": 0.0157,
+        "benign_playbook_at_1": 0.348
+      },
+      "Stage_lookup": {
+        "attack_step_at_1": 0.5918,
+        "attack_all_steps_at_3": 0.49,
+        "technique_hit_at_10": 0.4239,
+        "benign_playbook_at_1": 0.996,
+        "step_set_exact": 0.1889,
+        "step_set_exact_silent": 0.002,
+        "step_f1": {
+          "Web_Foothold_TA0001": 0.0459,
+          "Cred_PrivEsc_TA0006_0004": 0.8595,
+          "Recon_Discovery_TA0043": 0.5956
+        }
+      },
+      "Stage_table": {
+        "attack_step_at_1": 0.5918,
+        "attack_all_steps_at_3": 0.7629,
+        "technique_hit_at_10": 0.4229,
+        "benign_playbook_at_1": 0.996,
+        "step_set_exact": 0.6086,
+        "step_set_exact_silent": 0.5321,
+        "step_f1": {
+          "Web_Foothold_TA0001": 0.8624,
+          "Cred_PrivEsc_TA0006_0004": 0.8629,
+          "Recon_Discovery_TA0043": 0.6027
+        }
+      },
+      "Classifier_per_step": {
+        "attack_step_at_1": 0.4995,
+        "attack_all_steps_at_3": 0.7188,
+        "technique_hit_at_10": 0.3295,
+        "benign_playbook_at_1": 0.996,
+        "step_set_exact": 0.4921,
+        "step_set_exact_silent": 0.3333,
+        "step_f1": {
+          "Web_Foothold_TA0001": 0.7336,
+          "Cred_PrivEsc_TA0006_0004": 0.7761,
+          "Recon_Discovery_TA0043": 0.5397
+        }
+      },
+      "DBN_alone": {
+        "attack_step_at_1": 0.2225,
+        "attack_all_steps_at_3": 0.5205,
+        "technique_hit_at_10": 0.0525,
+        "benign_playbook_at_1": 0.999,
+        "step_set_exact": 0.0493,
+        "step_set_exact_silent": 0.0,
+        "step_f1": {
+          "Web_Foothold_TA0001": 0.4279,
+          "Cred_PrivEsc_TA0006_0004": 0.0552,
+          "Recon_Discovery_TA0043": 0.4335
+        }
+      },
+      "Guided_MC_DBN": {
+        "attack_step_at_1": 0.4239,
+        "attack_all_steps_at_3": 0.6023,
+        "technique_hit_at_10": 0.2413,
+        "benign_playbook_at_1": 0.996,
+        "step_set_exact": 0.1542,
+        "step_set_exact_silent": 0.0,
+        "step_f1": {
+          "Web_Foothold_TA0001": 0.7408,
+          "Cred_PrivEsc_TA0006_0004": 0.1635,
+          "Recon_Discovery_TA0043": 0.3996
+        }
+      },
+      "Guided_DBN": {
+        "attack_step_at_1": 0.5918,
+        "attack_all_steps_at_3": 0.7608,
+        "technique_hit_at_10": 0.4229,
+        "benign_playbook_at_1": 0.996,
+        "step_set_exact": 0.5666,
+        "step_set_exact_silent": 0.504,
+        "step_f1": {
+          "Web_Foothold_TA0001": 0.8586,
+          "Cred_PrivEsc_TA0006_0004": 0.8602,
+          "Recon_Discovery_TA0043": 0.575
+        }
+      }
+    },
+    "guided_minus": {
+      "step_set: guided - Stage_lookup": {
+        "diff": 0.3582,
+        "ci95": [
+          0.172,
+          0.5516
+        ]
+      },
+      "all_steps: guided - Stage_lookup": {
+        "diff": 0.2416,
+        "ci95": [
+          0.0811,
+          0.4235
+        ]
+      },
+      "technique: guided - Stage_lookup": {
+        "diff": -0.0014,
+        "ci95": [
+          -0.0041,
+          0.0
+        ]
+      },
+      "step_set: guided - Stage_table": {
+        "diff": -0.0421,
+        "ci95": [
+          -0.0646,
+          -0.0219
+        ]
+      },
+      "all_steps: guided - Stage_table": {
+        "diff": -0.0031,
+        "ci95": [
+          -0.0086,
+          0.0014
+        ]
+      },
+      "technique: guided - Stage_table": {
+        "diff": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "step_set: guided - Classifier_per_step": {
+        "diff": 0.078,
+        "ci95": [
+          -0.1446,
+          0.3401
+        ]
+      },
+      "all_steps: guided - Classifier_per_step": {
+        "diff": 0.0526,
+        "ci95": [
+          -0.0064,
+          0.1611
+        ]
+      },
+      "technique: guided - Classifier_per_step": {
+        "diff": 0.1243,
+        "ci95": [
+          -0.0068,
+          0.347
+        ]
+      },
+      "step_set: guided - DBN_alone": {
+        "diff": 0.5243,
+        "ci95": [
+          0.326,
+          0.7052
+        ]
+      },
+      "all_steps: guided - DBN_alone": {
+        "diff": 0.2554,
+        "ci95": [
+          0.0852,
+          0.4465
+        ]
+      },
+      "technique: guided - DBN_alone": {
+        "diff": 0.3518,
+        "ci95": [
+          0.1845,
+          0.5323
+        ]
+      }
+    }
+  }
+}

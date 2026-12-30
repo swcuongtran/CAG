@@ -42,7 +42,10 @@ ClinHGAT-RAG/
 # ============================================================================
 outputs/*
 !outputs/cyber_full_benchmark.json
+!outputs/cyber_extended_baselines.json
 !outputs/cyber_live_llm_eval.json
+!outputs/ait_stream_benchmark.json
+!outputs/ait_stream_llm_eval.json
 !outputs/kg_cache/
 outputs/kg_cache/*
 !outputs/kg_cache/cyber_*_mitre_kg_*.jsonl

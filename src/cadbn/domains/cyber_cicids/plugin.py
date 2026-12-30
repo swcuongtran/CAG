@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -472,6 +473,13 @@ class CyberCICIDSPlugin(DomainPlugin):
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         if self.use_real_if_available and self.extracted_dir.exists() and list(self.extracted_dir.glob("*.csv")):
             return self.load_real_splits()
+        if self.use_real_if_available:
+            warnings.warn(
+                f"No CIC-IDS2017 CSVs in {self.extracted_dir}: using SYNTHETIC data. "
+                "Run `python scripts/download_cyber_data.py` for the real dataset.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         return generate_synthetic_cyber_splits(n_entities=n_entities, seed=seed)
 
     def df_to_sequences(

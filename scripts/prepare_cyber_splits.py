@@ -1,4 +1,4 @@
-"""Build and verify leakage-free longitudinal 60s parquet splits for AIT-ADS and DistriNet CIC-IDS2017."""
+"""Build and verify the longitudinal parquet splits of AIT-ADS (30s windows) and DistriNet CIC-IDS2017 (20s)."""
 
 from __future__ import annotations
 

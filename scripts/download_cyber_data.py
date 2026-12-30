@@ -69,6 +69,18 @@ def download_file(url: str, dest: Path, min_bytes: int = 1000) -> None:
     print(f"[DONE] {dest} ({dest.stat().st_size / 1e6:.2f} MB)", flush=True)
 
 
+def download_and_extract(key: str, root: Path, marker_name: str, min_bytes: int) -> None:
+    """Skip both steps when the archive was already extracted, so the .zip can be deleted afterwards."""
+    url, rel = URLS[key]
+    zip_path = root / rel
+    extract_dir = zip_path.parent / "extracted"
+    if (extract_dir / marker_name).exists():
+        print(f"[SKIP] {zip_path.name} already extracted in {extract_dir}")
+        return
+    download_file(url, zip_path, min_bytes=min_bytes)
+    extract_zip(zip_path, extract_dir, marker_name)
+
+
 def extract_zip(zip_path: Path, extract_dir: Path, marker_name: str) -> None:
     marker = extract_dir / marker_name
     if marker.exists():
@@ -91,12 +103,10 @@ def main() -> None:
     root = Path(args.data_dir)
     download_file(URLS["mitre_stix"][0], root / URLS["mitre_stix"][1], min_bytes=10_000_000)
     download_file(URLS["ait_labels"][0], root / URLS["ait_labels"][1], min_bytes=500)
-    download_file(URLS["ait_zip"][0], root / URLS["ait_zip"][1], min_bytes=50_000_000)
-    extract_zip(root / URLS["ait_zip"][1], root / "ait_ads" / "extracted", ".extracted_ok")
+    download_and_extract("ait_zip", root, ".extracted_ok", min_bytes=50_000_000)
 
     if not args.skip_distrinet:
-        download_file(URLS["distrinet_zip"][0], root / URLS["distrinet_zip"][1], min_bytes=100_000_000)
-        extract_zip(root / URLS["distrinet_zip"][1], root / "distrinet_cicids2017" / "extracted", ".extracted_ok")
+        download_and_extract("distrinet_zip", root, ".extracted_ok", min_bytes=100_000_000)
 
 
 if __name__ == "__main__":

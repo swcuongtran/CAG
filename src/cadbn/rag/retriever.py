@@ -13,7 +13,7 @@ from cadbn.core.schema import (
     ReasoningPath,
     StructuredContext,
 )
-from cadbn.rag.auto_kg_extractor import AutoKGExtractor, HybridDenseEmbedder
+from cadbn.rag.auto_kg_extractor import HybridDenseEmbedder
 from cadbn.rag.corpus import EvidenceCorpus, EvidenceDocument
 
 if TYPE_CHECKING:
