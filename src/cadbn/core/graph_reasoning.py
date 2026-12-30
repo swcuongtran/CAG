@@ -246,11 +246,17 @@ class ContextualGraphReasoner:
             if var not in self.dbn.nodes:
                 continue
             reduced_obs = {k: v for k, v in context.observations.items() if k != var}
+            reduced_raw = {
+                rk: rv
+                for rk, rv in context.raw_features.items()
+                if not (rk == var or rk.startswith(f"{var}_"))
+            }
             reduced_ctx = StructuredContext(
                 entity_id=context.entity_id,
                 t=context.t,
                 observations=reduced_obs,
                 context_meta=dict(context.context_meta),
+                raw_features=reduced_raw,
             )
             step_wo = self.dbn.filter_step(
                 prev_belief=prev_belief,
@@ -284,6 +290,7 @@ class ContextualGraphReasoner:
                 t=context.t,
                 observations=dict(context.observations),
                 context_meta=reduced_meta,
+                raw_features=dict(context.raw_features),
             )
             step_wo = self.dbn.filter_step(
                 prev_belief=prev_belief,
@@ -356,6 +363,7 @@ class ContextualGraphReasoner:
                     t=context.t,
                     observations=dict(context.observations),
                     context_meta=cf_meta,
+                    raw_features=dict(context.raw_features),
                 )
                 cf_step = self.dbn.filter_step(
                     prev_belief=prev_belief,

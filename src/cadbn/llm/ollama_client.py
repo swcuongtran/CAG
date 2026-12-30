@@ -22,7 +22,7 @@ RULES (MANDATORY):
 
 
 # B8 has no causal trace, so it must not be asked for paths, attributions or verdicts it was never given.
-CLASSIFIER_VERBALIZER_SYSTEM_PROMPT = """You are a strict, auditable scientific verbalizer for a clinical risk classifier with guideline retrieval.
+CLASSIFIER_VERBALIZER_SYSTEM_PROMPT = """You are a strict, auditable scientific verbalizer for a risk/threat classifier with playbook/guideline retrieval.
 RULES (MANDATORY):
 1. Only state facts, probabilities, observations, and guideline citations explicitly present in the provided JSON.
 2. NEVER invent new causes, sensor values, or external numbers not present in the JSON. The JSON contains no feature attributions, so do not quantify the contribution of any observation.
@@ -36,6 +36,7 @@ class OllamaClient:
     def __init__(self, config: OllamaConfig) -> None:
         self.config = config
         self._models_cache: Optional[List[str]] = None
+        self._session = requests.Session()
 
     @property
     def model_name(self) -> str:
@@ -46,7 +47,7 @@ class OllamaClient:
         if self._models_cache is not None and not refresh:
             return self._models_cache
         try:
-            resp = requests.get(f"{self.config.base_url.rstrip('/')}/api/tags", timeout=3)
+            resp = self._session.get(f"{self.config.base_url.rstrip('/')}/api/tags", timeout=3)
             resp.raise_for_status()
             data = resp.json()
             self._models_cache = [m.get("name", "") for m in data.get("models", []) if m.get("name")]
@@ -97,7 +98,7 @@ class OllamaClient:
             batch_size = 64
             for i in range(0, len(texts), batch_size):
                 batch = texts[i : i + batch_size]
-                resp = requests.post(
+                resp = self._session.post(
                     f"{base}/api/embed",
                     json={"model": chosen, "input": batch},
                     timeout=self.config.timeout_seconds,
@@ -119,7 +120,7 @@ class OllamaClient:
         out: List[List[float]] = []
         try:
             for t in texts:
-                resp = requests.post(
+                resp = self._session.post(
                     f"{base}/api/embeddings",
                     json={"model": chosen, "prompt": t},
                     timeout=self.config.timeout_seconds,
@@ -172,7 +173,7 @@ class OllamaClient:
         last_exc: Optional[Exception] = None
         for attempt in range(max_retries):
             try:
-                resp = requests.post(url, json=payload, timeout=self.config.timeout_seconds)
+                resp = self._session.post(url, json=payload, timeout=self.config.timeout_seconds)
                 if resp.status_code >= 500 and attempt < max_retries - 1:
                     time.sleep(2.0 * (attempt + 1))
                     continue

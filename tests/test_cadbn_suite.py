@@ -1169,5 +1169,58 @@ class TestSelectivePrediction(unittest.TestCase):
         self.assertIsNone(pick_case_study({"a": seqs["a"]}, [shock, over, ok]))
 
 
+class TestMCCDDBNAndCyberDomains(unittest.TestCase):
+    def test_theorem1_monotonicity_and_explaining_away_on_cyber_ait_ads(self) -> None:
+        from cadbn.core.mc_cd_dbn import MonotonicContinuousDiscreteDBN
+        from cadbn.domains import CyberAITADSPlugin
+
+        plugin = CyberAITADSPlugin()
+        base = plugin.build_base_dbn()
+        cf = evaluate_counterfactuals(base, plugin.counterfactual_suite(), gamma_max=0.85, kl_max=1.5)
+        self.assertEqual(cf["directional_flip_rate"], 1.0)
+        self.assertEqual(cf["explaining_away_accuracy"], 1.0)
+
+        if (plugin.ait_dir / "labels.csv").exists():
+            tr, va, _ = plugin.load_real_splits()
+            disc = LeakageFreeDiscretizer().fit(tr, plugin.continuous_feature_specs)
+            tr_d = disc.transform_df(tr)
+            va_d = disc.transform_df(va)
+            for col in list(tr_d.columns):
+                if col.endswith("_raw"):
+                    tr_d[col[:-4]] = tr_d[col]
+                    tr_d[col] = pd.to_numeric(tr[col], errors="coerce").to_numpy()
+                    va_d[col[:-4]] = va_d[col]
+                    va_d[col] = pd.to_numeric(va[col], errors="coerce").to_numpy()
+            gen = base.fit_parameters(tr_d, alpha=1.0, prior_strength=3.0)
+            mc, _ = MonotonicContinuousDiscreteDBN.fit_from_base_dbn(
+                gen, tr_d, va_d, gamma_grid=(0.85,), l2_grid=(1e-3,), max_epochs=8, seed=42
+            )
+            cf_mc = evaluate_counterfactuals(mc, plugin.counterfactual_suite(), gamma_max=0.85, kl_max=1.5)
+            self.assertEqual(cf_mc["directional_flip_rate"], 1.0)
+            self.assertEqual(cf_mc["explaining_away_accuracy"], 1.0)
+
+    def test_mitre_playbook_contradiction_blocks_outage_under_cron_confounder(self) -> None:
+        from cadbn.domains import CyberAITADSPlugin
+
+        plugin = CyberAITADSPlugin()
+        dbn = plugin.build_base_dbn()
+        corpus = plugin.build_evidence_corpus()
+        self.assertGreaterEqual(len(corpus), 5)
+        retriever = PathGuidedRetriever(corpus=corpus, tag_boost=2.0)
+        reasoner = ContextualGraphReasoner(dbn)
+
+        ctx_cron = plugin.counterfactual_suite()[0].modified_context
+        step = dbn.filter_step(None, ctx_cron, gamma_max=0.85, kl_max=1.5)
+        ea = reasoner.detect_explaining_away(None, ctx_cron, step, threshold=0.05)
+        self.assertGreaterEqual(len(ea), 1)
+
+        privesc_doc = next(d for d in corpus.documents if d.doc_id == "soc_ait_ta0006_ta0004_privesc")
+        rp = {r: dbn.active_prob(step.posterior_belief, r) for r in dbn.latent_nodes if dbn.nodes[r].role == NodeRole.LATENT_ROOT}
+        verdict, _ = retriever._verify_document(
+            privesc_doc, ctx_cron, ["Cred_PrivEsc_TA0006_0004"], ["Cred_PrivEsc_TA0006_0004->KillChain_Stage"], ea, rp
+        )
+        self.assertEqual(verdict, "Contradict")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -41,6 +41,7 @@ class PathGuidedRetriever:
         self.corpus = corpus
         self.tag_boost = tag_boost
         self.embedder = embedder
+        self._query_vec_cache: Dict[str, np.ndarray] = {}
         self._dense_matrix: Optional[np.ndarray] = None
         self._vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
         self._doc_matrix = None
@@ -59,11 +60,34 @@ class PathGuidedRetriever:
             ]
             self._doc_matrix = self._vectorizer.fit_transform(texts)
 
+    @staticmethod
+    def build_path_query_string(top_k_paths: Sequence[ReasoningPath], context: StructuredContext) -> str:
+        p_nodes = sorted({n for p in top_k_paths for n in p.nodes})
+        p_edges = sorted({f"{u}->{v}" for p in top_k_paths for u, v in p.edges})
+        obs_parts = [f"{k} {context.observations[k]}" for k in sorted(context.observations)]
+        meta_parts = [f"{k} {context.context_meta[k]}" for k in sorted(context.context_meta)]
+        return " ".join(p_nodes + p_edges + obs_parts + meta_parts)
+
+    def prewarm_queries(self, queries: Sequence[str]) -> None:
+        """Batch-embed all unique unseen query strings via Ollama /api/embed (batch_size=64)."""
+        if self._dense_matrix is None or self.embedder is None:
+            return
+        unseen = sorted({q for q in queries if q and q not in self._query_vec_cache})
+        if not unseen:
+            return
+        vecs = self.embedder.encode_texts(unseen)
+        if vecs and len(vecs) == len(unseen):
+            for q, v in zip(unseen, vecs):
+                self._query_vec_cache[q] = np.asarray(v, dtype=np.float64)
+
     def _lexical_scores(self, query: str) -> np.ndarray:
         if len(self.corpus.documents) == 0:
             return np.zeros(0, dtype=np.float64)
         if self._dense_matrix is not None and self.embedder is not None:
-            q_emb = np.asarray(self.embedder.embed_query(query), dtype=np.float64)
+            q_emb = self._query_vec_cache.get(query)
+            if q_emb is None:
+                q_emb = np.asarray(self.embedder.embed_query(query), dtype=np.float64)
+                self._query_vec_cache[query] = q_emb
             if q_emb.shape[0] == self._dense_matrix.shape[1]:
                 return (self._dense_matrix @ q_emb).astype(np.float64)
         if self._doc_matrix is None:
@@ -225,10 +249,7 @@ class PathGuidedRetriever:
                 if has_ctx_docs and p_recov >= 0.12 and "__RECOVERY__" not in existing_h:
                     hyp_order.append(("__RECOVERY__", p_recov))
 
-        query_parts = list(path_nodes) + list(path_edges)
-        query_parts += [f"{k} {v}" for k, v in context.observations.items()]
-        query_parts += [f"{k} {v}" for k, v in context.context_meta.items()]
-        lex_scores = self._lexical_scores(" ".join(query_parts))
+        lex_scores = self._lexical_scores(self.build_path_query_string(top_k_paths, context))
 
         doc_features: List[Tuple[int, EvidenceDocument, List[str], List[str], List[str], int, float, float, float]] = []
         for idx, doc in enumerate(self.corpus.documents):
@@ -322,8 +343,8 @@ class PathGuidedRetriever:
         if not self.corpus.documents:
             return []
         query = " ".join(
-            [f"{k} {v}" for k, v in context.observations.items()]
-            + [f"{k} {v}" for k, v in context.context_meta.items()]
+            [f"{k} {context.observations[k]}" for k in sorted(context.observations)]
+            + [f"{k} {context.context_meta[k]}" for k in sorted(context.context_meta)]
         )
         lex_scores = self._lexical_scores(query)
         order = np.argsort(-lex_scores)

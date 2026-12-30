@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
 from cadbn.core.dbn import CPT, TwoSliceDBN
 from cadbn.core.discretizer import LeakageFreeDiscretizer
+from cadbn.core.mc_cd_dbn import enrich_df_with_causal_trajectory_features
 from cadbn.core.schema import NodeRole, NodeSpec, StructuredContext
 from cadbn.domains.base import CounterfactualCase, DomainPlugin
 from cadbn.domains.cyber_cicids.corpus import build_cyber_corpus
-from cadbn.domains.cyber_cicids.data_loader import generate_synthetic_cyber_splits
+from cadbn.domains.cyber_cicids.data_loader import (
+    generate_synthetic_cyber_splits,
+    load_distrinet_cicids2017_splits,
+)
+from cadbn.llm.ollama_client import OllamaClient
 from cadbn.rag.corpus import EvidenceCorpus
+from cadbn.rag.cyber_kg_builder import build_full_mitre_cyber_corpus
 
 
 def _norm(arr: list | np.ndarray) -> np.ndarray:
@@ -23,6 +30,18 @@ def _norm(arr: list | np.ndarray) -> np.ndarray:
 
 class CyberCICIDSPlugin(DomainPlugin):
     """15-Node Causal 2T-DBN for SOC Attack Progression & MITRE ATT&CK Grounding."""
+
+    def __init__(
+        self,
+        extracted_dir: str | Path = "data/cyber/distrinet_cicids2017/extracted",
+        stix_path: str | Path = "data/cyber/mitre/enterprise-attack.json",
+        ollama: Optional[OllamaClient] = None,
+        use_real_if_available: bool = True,
+    ) -> None:
+        self.extracted_dir = Path(extracted_dir)
+        self.stix_path = Path(stix_path)
+        self.ollama = ollama
+        self.use_real_if_available = use_real_if_available
 
     @property
     def name(self) -> str:
@@ -88,6 +107,8 @@ class CyberCICIDSPlugin(DomainPlugin):
             # Context -> Tactic priors
             ("Target_Service_Type", "CredAccess_TA0006"),
             ("Target_Service_Type", "InitialAccess_TA0001"),
+            ("Target_Service_Type", "C2_TA0011"),
+            ("Target_Service_Type", "Impact_DoS_TA0040"),
             ("Time_Regime", "C2_TA0011"),
             # Diagnostic evidence + Colliders (Explaining Away)
             ("Recon_TA0043", "Unique_DstPorts_Spike"),
@@ -100,6 +121,7 @@ class CyberCICIDSPlugin(DomainPlugin):
             ("CredAccess_TA0006", "Auth_Short_Flow_Burst"),
             ("Scheduled_Admin_Activity", "Auth_Short_Flow_Burst"),     # Collider 3
             ("InitialAccess_TA0001", "HTTP_Payload_Anomaly"),
+            ("C2_TA0011", "HTTP_Payload_Anomaly"),
             ("C2_TA0011", "Periodic_Beacon_Score"),
         ]
 
@@ -154,12 +176,21 @@ class CyberCICIDSPlugin(DomainPlugin):
             ),
             "C2_TA0011": CPT(
                 "C2_TA0011",
-                ("Time_Regime",),
+                ("Time_Regime", "Target_Service_Type"),
                 tuple(bool_s),
-                (tuple(time_s),),
-                _norm([[0.94, 0.06], [0.86, 0.14]]),
+                (tuple(time_s), tuple(svc_s)),
+                _norm([
+                    [[0.96, 0.04], [0.88, 0.12], [0.97, 0.03]],
+                    [[0.90, 0.10], [0.80, 0.20], [0.95, 0.05]],
+                ]),
             ),
-            "Impact_DoS_TA0040": CPT("Impact_DoS_TA0040", (), tuple(bool_s), (), _norm([0.90, 0.10])),
+            "Impact_DoS_TA0040": CPT(
+                "Impact_DoS_TA0040",
+                ("Target_Service_Type",),
+                tuple(bool_s),
+                (tuple(svc_s),),
+                _norm([[0.95, 0.05], [0.82, 0.18], [0.96, 0.04]]),
+            ),
             "Threat_State": CPT(
                 "Threat_State",
                 ("Recon_TA0043", "CredAccess_TA0006", "InitialAccess_TA0001", "C2_TA0011", "Impact_DoS_TA0040"),
@@ -219,10 +250,13 @@ class CyberCICIDSPlugin(DomainPlugin):
             ),
             "HTTP_Payload_Anomaly": CPT(
                 "HTTP_Payload_Anomaly",
-                ("InitialAccess_TA0001",),
+                ("InitialAccess_TA0001", "C2_TA0011"),
                 tuple(tri_s),
-                (tuple(bool_s),),
-                _norm([[0.92, 0.06, 0.02], [0.08, 0.32, 0.60]]),
+                (tuple(bool_s), tuple(bool_s)),
+                _norm([
+                    [[0.93, 0.05, 0.02], [0.10, 0.30, 0.60]],
+                    [[0.12, 0.34, 0.54], [0.06, 0.24, 0.70]],
+                ]),
             ),
             "Periodic_Beacon_Score": CPT(
                 "Periodic_Beacon_Score",
@@ -287,6 +321,12 @@ class CyberCICIDSPlugin(DomainPlugin):
         )
 
     def build_evidence_corpus(self) -> EvidenceCorpus:
+        if self.stix_path.exists():
+            return build_full_mitre_cyber_corpus(
+                domain_kind="cicids",
+                stix_path=self.stix_path,
+                ollama=self.ollama,
+            )
         return build_cyber_corpus()
 
     def counterfactual_suite(self) -> List[CounterfactualCase]:
@@ -424,9 +464,14 @@ class CyberCICIDSPlugin(DomainPlugin):
             ),
         ]
 
+    def load_real_splits(self) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        return load_distrinet_cicids2017_splits(extracted_dir=self.extracted_dir)
+
     def generate_synthetic_splits(
         self, n_entities: int = 60, seed: int = 42
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        if self.use_real_if_available and self.extracted_dir.exists() and list(self.extracted_dir.glob("*.csv")):
+            return self.load_real_splits()
         return generate_synthetic_cyber_splits(n_entities=n_entities, seed=seed)
 
     def df_to_sequences(
@@ -434,7 +479,6 @@ class CyberCICIDSPlugin(DomainPlugin):
         df: pd.DataFrame,
         discretizer: LeakageFreeDiscretizer,
     ) -> Dict[str, Dict]:
-        disc_df = discretizer.transform_df(df)
         raw_to_obs = {
             "Unique_DstPorts_Spike_raw": "Unique_DstPorts_Spike",
             "Flow_Rate_Burst_raw": "Flow_Rate_Burst",
@@ -443,45 +487,55 @@ class CyberCICIDSPlugin(DomainPlugin):
             "HTTP_Payload_Anomaly_raw": "HTTP_Payload_Anomaly",
             "Periodic_Beacon_Score_raw": "Periodic_Beacon_Score",
         }
+        enriched_raw = enrich_df_with_causal_trajectory_features(
+            df, list(raw_to_obs.keys()), entity_col="entity_id", time_col="t"
+        )
+        disc_df = discretizer.transform_df(df)
 
         sequences: Dict[str, Dict] = {}
         for eid, grp in disc_df.sort_values(["entity_id", "t"]).groupby("entity_id"):
+            raw_grp = enriched_raw.loc[grp.index]
             contexts: List[StructuredContext] = []
             targets: List[str] = []
             gt_paths: List[List[str]] = []
+            gt_all_roots_list: List[List[str]] = []
             raw_matrix: List[Dict[str, float]] = []
 
-            for row in grp.itertuples(index=False):
-                row_dict = row._asdict()
-                obs = {obs_name: str(row_dict[raw_col]) for raw_col, obs_name in raw_to_obs.items()}
+            for (_, row_d), (_, row_r) in zip(grp.iterrows(), raw_grp.iterrows()):
+                obs = {obs_name: str(row_d[raw_col]) for raw_col, obs_name in raw_to_obs.items()}
                 meta = {
-                    "Time_Regime": str(row_dict["Time_Regime"]),
-                    "Target_Service_Type": str(row_dict["Target_Service_Type"]),
-                    "Scheduled_Admin_Activity": str(row_dict["Scheduled_Admin_Activity"]),
+                    "Time_Regime": str(row_d["Time_Regime"]),
+                    "Target_Service_Type": str(row_d["Target_Service_Type"]),
+                    "Scheduled_Admin_Activity": str(row_d["Scheduled_Admin_Activity"]),
                 }
-                raw_feats = {
-                    k: float(df.loc[grp.index[len(contexts)], k])
-                    for k in raw_to_obs.keys()
-                    if k in df.columns
-                }
+                raw_feats: Dict[str, float] = {}
+                for obs_name in raw_to_obs.values():
+                    for suffix in ("_raw", "_delta", "_ewma", "_ewma_med", "_ewma_slow", "_roll5max", "_cummax"):
+                        col_k = f"{obs_name}{suffix}"
+                        if col_k in row_r and pd.notna(row_r[col_k]):
+                            raw_feats[col_k] = float(row_r[col_k])
+
                 contexts.append(
                     StructuredContext(
                         entity_id=str(eid),
-                        t=int(row_dict["t"]),
+                        t=int(row_d["t"]),
                         observations=obs,
                         context_meta=meta,
                         raw_features=raw_feats,
                     )
                 )
-                targets.append(str(row_dict["Threat_State"]))
-                tactic = str(row_dict.get("gt_tactic", "Benign"))
+                targets.append(str(row_d["Threat_State"]))
+                tactic = str(row_d.get("gt_tactic", "Benign"))
                 gt_paths.append([tactic, "Threat_State"] if tactic != "Benign" else [])
+                all_r_str = str(row_d.get("gt_all_roots", tactic if tactic != "Benign" else ""))
+                gt_all_roots_list.append([x for x in all_r_str.split("|") if x] if all_r_str else [])
                 raw_matrix.append(raw_feats)
 
             sequences[str(eid)] = {
                 "contexts": contexts,
                 "targets": targets,
                 "gt_paths": gt_paths,
+                "gt_all_roots": gt_all_roots_list,
                 "raw_features": raw_matrix,
             }
         return sequences

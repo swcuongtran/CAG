@@ -33,7 +33,10 @@ from cadbn.rag.retriever import PathGuidedRetriever
 _NUM_RE = re.compile(r"(?<![\w.])(-?\d+\.\d+)(?!\w|\.\d)(\s*(?:%|percent\b))?")
 # Numbers in source text, where Vietnamese guidelines also write decimals with a comma (0,9%).
 _SOURCE_NUM_RE = re.compile(r"(?<![\w.,])\d+(?:\.\d+|,\d{1,2})(?![\w]|[.,]\d)")
-_DOC_ID_RE = re.compile(r"\b(?:WHO|BYT|MOH|PAHO|CDC|MITRE|NIST|NASA|FAA)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+_DOC_ID_RE = re.compile(
+    r"\b(?:(?:WHO|BYT|MOH|PAHO|CDC|MITRE|NIST|NASA|FAA|CWE)-[A-Za-z0-9]+(?:-[A-Za-z0-9.]+)*"
+    r"|T\d{4}(?:\.\d{3})?|TA\d{4}|M\d{4})\b"
+)
 _SECTION_RE = re.compile(r"(?:\b(?:M[ụu]c|Section|Sec\.)|§)\s*(\d+(?:\.\d+)*)", re.IGNORECASE)
 _APPENDIX_RE = re.compile(r"\b(?:Phụ lục|Appendix)\s*(\d+)", re.IGNORECASE)
 _SEVERE = r"(?:elevated|severe|high|raised|increased|spike|hepatitis|400|1000)"
@@ -190,8 +193,9 @@ def audit_explanation_faithfulness(
         else:
             hallucinated_items += 1
 
-    # 3. Unmeasured lab fabrication check (quoted document titles are not claims about the patient)
-    if "AST_ALT_Spike" not in context.observations:
+    # 3. Unmeasured lab fabrication check (only applicable when domain includes AST_ALT_Spike)
+    has_ast_domain = trace is not None and any(nb.node == "Severe_Liver_Injury" for nb in trace.node_beliefs)
+    if has_ast_domain and "AST_ALT_Spike" not in context.observations:
         checks_total += 1
         claims = explanation
         for d in docs:
